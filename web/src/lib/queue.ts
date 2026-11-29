@@ -51,3 +51,9 @@ export function loadPrefs(): { sources: Sources; sort: Sort } {
 export function savePrefs(p: { sources: Sources; sort: Sort }) {
   try { localStorage.setItem('q-queue', JSON.stringify(p)); } catch { /* private mode */ }
 }
+
+// Product topics come from the daily run as snake_case; show them as words.
+const TOPIC_LABELS: Record<string, string> = { diy: 'DIY', food_drink: 'Food & drink', tech: 'Tech' };
+export function topicLabel(t: string): string {
+  return TOPIC_LABELS[t] ?? t.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}

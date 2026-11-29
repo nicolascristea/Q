@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { inputs, type Capture } from '../lib/api';
+import { Shot } from './Shot';
 
 const STATUS: Record<Capture['status'], string> = {
   new: 'Waiting to be read',
@@ -89,7 +90,7 @@ export function Add({ fromShare }: { fromShare: boolean }) {
         {files.length > 0 && (
           <ul className="flex flex-wrap gap-sm">
             {files.map((f, i) => (
-              <li key={i}><img src={URL.createObjectURL(f)} alt="" className="h-20 w-20 rounded-sm object-cover" /></li>
+              <li key={i}><Shot src={URL.createObjectURL(f)} alt="" boxRatio={1} className="h-20 w-20 rounded-sm" /></li>
             ))}
           </ul>
         )}
@@ -116,7 +117,7 @@ export function Add({ fromShare }: { fromShare: boolean }) {
             {recent.map((c) => (
               <li key={c.id} className="flex items-center gap-md rounded-sm bg-[var(--panel)] p-sm shadow-inset-subtle">
                 {c.image_url
-                  ? <img src={c.image_url} alt="" className="h-12 w-12 shrink-0 rounded-sm object-cover" />
+                  ? <Shot src={c.image_url} alt="" boxRatio={1} className="h-12 w-12 shrink-0 rounded-sm" />
                   : <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-sm text-[var(--fg-2)] ring-1 ring-[var(--fg-2)]">↗</span>}
                 <span className="min-w-0 flex-1 truncate">{c.ig_post_url ?? c.note ?? 'Screenshot'}</span>
                 <span className="shrink-0 text-sm text-[var(--fg-2)]">

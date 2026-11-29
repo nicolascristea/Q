@@ -4,7 +4,7 @@ import type { TabId } from './tabs';
 export type Share = { group: string; group_id: string; by: string; mine: boolean; note: string | null; at: string };
 export type Item = {
   id: string; kind: string; intent: string | null; title: string; creator: string | null; year: number | null;
-  url: string | null; links: Record<string, string>; address: string | null;
+  url: string | null; links: Record<string, string>; address: string | null; topics: string[];
   expires_at: string | null; price_text: string | null; in_library: boolean;
   status: 'to_do' | 'done' | 'dismissed'; tags: string[]; saved: boolean; private: boolean; shares: Share[] | null;
   times_seen: number; last_seen: string | null; image_url: string | null;

@@ -52,3 +52,8 @@ export function savePrefs(p) {
     }
     catch { /* private mode */ }
 }
+// Product topics come from the daily run as snake_case; show them as words.
+const TOPIC_LABELS = { diy: 'DIY', food_drink: 'Food & drink', tech: 'Tech' };
+export function topicLabel(t) {
+    return TOPIC_LABELS[t] ?? t.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}

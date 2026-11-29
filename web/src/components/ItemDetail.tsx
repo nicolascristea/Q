@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, groups as groupsApi, type Group, type Item, type Sighting } from '../lib/api';
 import { meta } from './ItemCard';
+import { Shot } from './Shot';
 
 export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const [data, setData] = useState<{ item: Item; sightings: Sighting[] } | null>(null);
@@ -89,7 +90,7 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
               <ul className="grid grid-cols-1 gap-md tablet:grid-cols-2">
                 {data!.sightings.map((s) => (
                   <li key={s.id} className="flex gap-md rounded-sm bg-[var(--panel)] p-md shadow-inset-subtle">
-                    {s.image_url && <a href={s.image_url} target="_blank" rel="noreferrer" className="shrink-0"><img src={s.image_url} alt="Screenshot" className="h-32 w-24 rounded-xs object-cover object-top" /></a>}
+                    {s.image_url && <a href={s.image_url} target="_blank" rel="noreferrer" className="shrink-0"><Shot src={s.image_url} alt="Screenshot" boxRatio={24 / 32} className="h-32 w-24 rounded-xs" /></a>}
                     <div className="flex min-w-0 flex-col gap-xs text-sm">
                       <span className="text-[var(--fg-2)]">{new Date(s.captured_at).toLocaleDateString()}{s.ig_handle ? ` · @${s.ig_handle}` : ''}</span>
                       {s.evidence && <p className="leading-5">{s.evidence}</p>}

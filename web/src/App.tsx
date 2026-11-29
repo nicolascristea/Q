@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
 import { api, groups as groupsApi, type Item, type PileResponse } from './lib/api';
-import { inSources, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
+import { inSources, loadPrefs, savePrefs, sortItems, topicLabel, type Sort, type Sources } from './lib/queue';
 import { QueueControls } from './components/QueueControls';
 import { TABS, type TabId } from './lib/tabs';
 import { SignIn } from './components/SignIn';
@@ -38,6 +38,7 @@ export default function App() {
   const [open, setOpen] = useState<string | null>(null);
   const [prefs, setPrefs] = useState(loadPrefs);
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
+  const [topic, setTopic] = useState<string | null>(null);
   const updatePrefs = (p: { sources: Sources; sort: Sort }) => { setPrefs(p); savePrefs(p); };
 
   useEffect(() => {
@@ -110,7 +111,13 @@ export default function App() {
 
   // Drop selections for groups you're no longer in, then filter and sort on this device.
   const sources = prefs.sources.filter((s) => s === 'mine' || groups.some((g) => g.id === s));
-  const items = sortItems((data?.items ?? []).filter((i) => inSources(i, sources)), prefs.sort);
+  const queued = sortItems((data?.items ?? []).filter((i) => inSources(i, sources)), prefs.sort);
+  // Products can be narrowed by topic (home, garden, tech…), counted from what's in view.
+  const showTopics = view.kind === 'tab' && view.tab === 'products';
+  const topicCounts = new Map<string, number>();
+  if (showTopics) for (const i of queued) for (const t of i.topics ?? []) topicCounts.set(t, (topicCounts.get(t) ?? 0) + 1);
+  const activeTopic = showTopics && topic && topicCounts.has(topic) ? topic : null;
+  const items = activeTopic ? queued.filter((i) => i.topics?.includes(activeTopic)) : queued;
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl">
       <header className="flex flex-wrap items-center gap-md">
@@ -156,6 +163,19 @@ export default function App() {
         ) : <span />}
           <QueueControls groups={groups} sources={sources} sort={prefs.sort}
             onSources={(next) => updatePrefs({ ...prefs, sources: next })} onSort={(sort) => updatePrefs({ ...prefs, sort })} />
+        </div>
+      )}
+
+      {showTopics && topicCounts.size > 0 && (
+        <div className="-mx-md overflow-x-auto px-md">
+          <div className="flex gap-sm whitespace-nowrap" role="group" aria-label="Product topics">
+            {[[null, queued.length] as const, ...[...topicCounts.entries()].sort((a, b) => topicLabel(a[0]).localeCompare(topicLabel(b[0])))].map(([t, n]) => (
+              <button key={t ?? 'all'} onClick={() => setTopic(t)} aria-pressed={activeTopic === t}
+                className={`h-8 shrink-0 rounded-sm px-md text-sm ${activeTopic === t ? 'bg-[var(--label)] text-[var(--ground)]' : 'ring-1 ring-[var(--fg-2)]'}`}>
+                {t ? topicLabel(t) : 'All'} <span className="opacity-70">{n}</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
 

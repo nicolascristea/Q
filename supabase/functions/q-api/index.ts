@@ -115,7 +115,7 @@ async function visibleItems(userId: string, opts: { status?: string | null; tag?
              shared.shares
       from mine full join shared on shared.entity_id = mine.entity_id
     )
-    select e.id, e.kind, e.intent, e.title, e.creator, e.year, e.url, e.links, e.address, e.lat, e.lng,
+    select e.id, e.kind, e.intent, e.title, e.creator, e.year, e.url, e.links, e.address, e.lat, e.lng, coalesce(e.topics, '{}') as topics,
            e.expires_at, e.price_text, e.design_library_id is not null as in_library,
            vis.list_status as status, vis.tags, vis.saved, vis.private, vis.shares,
            (select count(*)::int from catch.sightings s where s.entity_id = e.id) as times_seen,
