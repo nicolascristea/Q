@@ -48,7 +48,7 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                   <button key={g.id} aria-pressed={!!mine}
                     onClick={() => act(() => mine ? api.unshare(item.id, g.id) : api.share(item.id, g.id))}
                     className={`h-9 rounded-sm px-md text-sm ${mine ? 'bg-[var(--fg)] text-[var(--ground)]' : 'ring-1 ring-[var(--label)]'}`}>
-                    {mine ? `Shared with ${g.name}` : `Share with ${g.name}`}
+                    {mine ? `Shared with ${g.name}` : item.private ? `Private · share with ${g.name}` : `Share with ${g.name}`}
                   </button>
                 );
               })}

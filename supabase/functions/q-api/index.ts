@@ -95,7 +95,7 @@ async function visibleItems(userId: string, opts: { status?: string | null; tag?
   const status = opts.status ?? null, tag = opts.tag ?? null, q = opts.q?.trim() || null, id = opts.id ?? null;
   return await sql`
     with mine as (
-      select entity_id, list_status, tags from catch.user_items where user_id = ${userId}
+      select entity_id, list_status, tags, private from catch.user_items where user_id = ${userId}
     ), shared as (
       select gs.entity_id,
              json_agg(json_build_object('group', g.name, 'group_id', g.id, 'by', coalesce(m.display_name, 'someone'), 'mine', gs.shared_by = ${userId},
@@ -111,12 +111,13 @@ async function visibleItems(userId: string, opts: { status?: string | null; tag?
              coalesce(mine.list_status, 'to_do') as list_status,
              coalesce(mine.tags, '{}') as tags,
              mine.entity_id is not null as saved,
+             coalesce(mine.private, false) as private,
              shared.shares
       from mine full join shared on shared.entity_id = mine.entity_id
     )
     select e.id, e.kind, e.intent, e.title, e.creator, e.year, e.url, e.links, e.address, e.lat, e.lng,
            e.expires_at, e.price_text, e.design_library_id is not null as in_library,
-           vis.list_status as status, vis.tags, vis.saved, vis.shares,
+           vis.list_status as status, vis.tags, vis.saved, vis.private, vis.shares,
            (select count(*)::int from catch.sightings s where s.entity_id = e.id) as times_seen,
            last.captured_at as last_seen, last.image_path
     from vis
@@ -259,10 +260,23 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
 
   // GET /me
   if (req.method === 'GET' && path[0] === 'me') {
-    const [m] = await sql`select user_id, display_name, local_miles, road_trip_miles from catch.members where user_id = ${caller.userId}`;
+    const [m] = await sql`select user_id, display_name, local_miles, road_trip_miles, share_group_id from catch.members where user_id = ${caller.userId}`;
     const { homes } = await homesAndRanges(caller.userId);
     const groups = await sql`select g.id, g.name, gm.role from catch.groups g join catch.group_members gm on gm.group_id = g.id where gm.user_id = ${caller.userId}`;
     return { member: m, homes, groups, tabs: TABS };
+  }
+
+  // POST /me/sharing {group_id | null}  — the group your new catches are shared with automatically
+  if (req.method === 'POST' && path[0] === 'me' && path[1] === 'sharing') {
+    write();
+    const groupId = body.group_id == null ? null : String(body.group_id);
+    if (groupId !== null) {
+      if (!UUID.test(groupId)) throw new HttpError(400, 'group_id must be a group id or null');
+      const [gm] = await sql`select 1 from catch.group_members where group_id = ${groupId} and user_id = ${caller.userId}`;
+      if (!gm) throw new HttpError(404, 'group not found');
+    }
+    await sql`update catch.members set share_group_id = ${groupId} where user_id = ${caller.userId}`;
+    return { ok: true, share_group_id: groupId };
   }
 
   // GET /pile?tab=&status=&tag=   and   GET /search?q=
@@ -338,15 +352,18 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
     await sql`
       insert into catch.group_shares (group_id, entity_id, shared_by, note) values (${groupId}, ${path[1]}, ${caller.userId}, ${note})
       on conflict (group_id, entity_id, shared_by) do update set note = coalesce(excluded.note, catch.group_shares.note)`;
+    await sql`update catch.user_items set private = false where user_id = ${caller.userId} and entity_id = ${path[1]}`;
     return { ok: true };
   }
 
-  // POST /items/:id/unshare {group_id}  — take back your own share
+  // POST /items/:id/unshare {group_id}  — take back your own share and keep the item private
   if (req.method === 'POST' && path[0] === 'items' && path[2] === 'unshare') {
     write();
     const groupId = String(body.group_id ?? '');
     if (!UUID.test(groupId)) throw new HttpError(400, 'group_id is required');
     await sql`delete from catch.group_shares where group_id = ${groupId} and entity_id = ${path[1]} and shared_by = ${caller.userId}`;
+    // Remember the opt-out, so a later sighting of the same thing doesn't share it again.
+    await sql`update catch.user_items set private = true where user_id = ${caller.userId} and entity_id = ${path[1]}`;
     return { ok: true };
   }
 

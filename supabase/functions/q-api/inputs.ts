@@ -76,6 +76,16 @@ export async function ingest(
         insert into catch.user_items (user_id, entity_id)
         select ${userId}, entity_id from catch.sightings where capture_id = ${existing.id} and entity_id is not null
         on conflict (user_id, entity_id) do nothing`;
+      // ...and share those with their default group, as sighting_to_pile does for new sightings.
+      await sql`
+        insert into catch.group_shares (group_id, entity_id, shared_by)
+        select m.share_group_id, ui.entity_id, m.user_id
+        from catch.members m
+        join catch.group_members gm on gm.group_id = m.share_group_id and gm.user_id = m.user_id
+        join catch.user_items ui on ui.user_id = m.user_id and not ui.private
+        where m.user_id = ${userId}
+          and ui.entity_id in (select entity_id from catch.sightings where capture_id = ${existing.id} and entity_id is not null)
+        on conflict (group_id, entity_id, shared_by) do nothing`;
     }
     return { status: 'already_caught', capture_id: existing.id };
   }
