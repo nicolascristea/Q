@@ -43,9 +43,17 @@ export const api = {
 
 export type Group = {
   id: string; name: string; role: 'owner' | 'member';
-  members: { name: string; role: string; me: boolean }[]; invited: string[] | null; shared: number;
+  members: { user_id: string; name: string; role: string; me: boolean }[]; invited: string[] | null; shared: number;
 };
-export const groups = { list: () => call<{ groups: Group[] }>('/groups') };
+const post = <T = { ok: boolean }>(path: string, body: unknown = {}) => call<T>(path, { method: 'POST', body: JSON.stringify(body) });
+export const groups = {
+  list: () => call<{ groups: Group[] }>('/groups'),
+  create: (name: string) => post<{ group: { id: string; name: string } }>('/groups', { name }),
+  invite: (id: string, email: string) => post<{ status: 'added' | 'invited' }>(`/groups/${id}/invite`, { email }),
+  uninvite: (id: string, email: string) => post(`/groups/${id}/uninvite`, { email }),
+  remove: (id: string, user_id: string) => post(`/groups/${id}/remove`, { user_id }),
+  leave: (id: string) => post(`/groups/${id}/leave`),
+};
 
 export type Home = { id: string; label: string; lat: number; lng: number };
 export type Me = { member: { display_name: string | null; local_miles: number; road_trip_miles: number; share_group_id: string | null }; homes: Home[]; groups: { id: string; name: string; role: string }[] };
