@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+/* Selflux design system tokens (claude.ai/artifact/CNWPwE2Bo5dyoU7VJUALv4),
+   copied from SelfluxWebsite DESIGN-SYSTEM.md + theme.css @ c95fa27. */
+@theme {
+  --color-navy: #00375a;
+  --color-dark-teal: #0a4947;
+  --color-charcoal: #1e3239;
+  --color-deep-purple: #23204c;
+  --color-light-gray: #e6e6e6;
+  --color-ink: #0c1517;
+  --color-cyan-mist: #aaccd0;
+  --color-light-cyan: #cae0e2;
+  --color-blue-gray: #689ba1;
+  --color-slate-teal: #3e6064;
+  --color-green: #6bcd72;
+  --color-blue: #6bb0cd;
+  --color-red: #d05d49;
+  --color-teal: #16a19d;
+  --color-yellow: #cfd860;
+  --color-purple: #942976;
+  --color-plum: #6c1e56;
+  --color-pink: #95456e;
+  --color-lavender: #8f79b9;
+  --color-deep-blue: #0076c2;
+  --color-rose: #c37ea2;
+  --color-ascension-blue: #00578f;
+  --color-qatar-plum: #451337;
+
+  --font-sans: "Albert Sans", system-ui, sans-serif;
+  --font-mono: "Cutive Mono", ui-monospace, monospace;
+
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 15px;
+  --spacing-lg: 20px;
+  --spacing-xl: 30px;
+  --spacing-2xl: 60px;
+
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  --shadow-inset-subtle: inset 5px 5px 10px 0px rgba(0, 0, 0, 0.25);
+  --shadow-inset-medium: inset 10px 10px 20px 0px rgba(0, 0, 0, 0.25);
+  --shadow-inset-strong: inset 20px 20px 40px 0px rgba(0, 0, 0, 0.25);
+
+  --breakpoint-tablet: 700px;
+  --breakpoint-desktop: 1200px;
+}
+
+/* Page-as-brand: each tab sets its own ground (--ground), text (--fg),
+   secondary text (--fg-2) and label accent (--label). Values are Selflux pairs
+   that pass 4.5:1 for text (red and teal fail on charcoal as text, so Film and Content use yellow and green). */
+:root {
+  --ground: var(--color-navy);
+  --fg: var(--color-light-gray);
+  --fg-2: var(--color-cyan-mist);
+  --label: var(--color-blue);
+  --panel: rgba(0, 0, 0, 0.18);
+}
+[data-page="places"] { --ground: var(--color-dark-teal); --label: var(--color-green); }
+[data-page="film"] { --ground: var(--color-charcoal); --label: var(--color-yellow); }
+[data-page="music"] { --ground: var(--color-deep-purple); --label: var(--color-rose); }
+[data-page="books"] { --ground: var(--color-navy); --label: var(--color-blue); }
+[data-page="travel"] { --ground: var(--color-ascension-blue); --fg-2: var(--color-light-cyan); --label: var(--color-yellow); }
+[data-page="experiences"] { --ground: var(--color-qatar-plum); --label: var(--color-rose); }
+[data-page="design"] { --ground: var(--color-light-gray); --fg: var(--color-ink); --fg-2: var(--color-plum); --label: var(--color-plum); --panel: rgba(0, 0, 0, 0.05); }
+[data-page="content"] { --ground: var(--color-charcoal); --label: var(--color-green); }
+
+html, body, #root { min-height: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background: var(--ground);
+  color: var(--fg);
+  transition: background-color 300ms ease, color 300ms ease;
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible { outline: 2px solid var(--label); outline-offset: 2px; }

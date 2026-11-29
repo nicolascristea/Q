@@ -1,0 +1,45 @@
+import type { Item } from '../lib/api';
+
+export function meta(item: Item): string {
+  const parts = [item.creator, item.year, item.price_text, item.address?.split(',').slice(-2).join(',').trim()];
+  if (item.expires_at) parts.push(`ends ${new Date(item.expires_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`);
+  return parts.filter(Boolean).join(' · ');
+}
+
+export function ItemCard({ item, onOpen, onStatus }: {
+  item: Item; onOpen: () => void; onStatus: (s: Item['status']) => void;
+}) {
+  const shared = item.shares?.[0];
+  return (
+    <article className="flex flex-col overflow-hidden rounded-sm bg-[var(--panel)] shadow-inset-subtle">
+      <button onClick={onOpen} className="text-left" aria-label={`Open ${item.title}`}>
+        {item.image_url ? (
+          <img src={item.image_url} alt="" loading="lazy" className="aspect-[4/5] w-full object-cover object-top" />
+        ) : (
+          <div className="flex aspect-[2/1] w-full items-end bg-[var(--panel)] p-md text-[48px] leading-none font-black tracking-[-2px] text-[var(--fg-2)] opacity-40" aria-hidden="true">{item.title.slice(0, 1)}</div>
+        )}
+        <div className="flex flex-col gap-xs p-md">
+          <span className="text-xs tracking-[0.1em] uppercase text-[var(--label)]">{item.kind}{item.intent ? ` · ${item.intent}` : ''}</span>
+          <h3 className="text-lg leading-6 font-medium">{item.title}</h3>
+          {meta(item) && <p className="text-sm leading-4 text-[var(--fg-2)]">{meta(item)}</p>}
+          {shared && <p className="text-sm text-[var(--fg-2)]">Shared by {shared.by} in {shared.group}</p>}
+          {item.tags.length > 0 && (
+            <ul className="mt-xs flex flex-wrap gap-xs">
+              {item.tags.map((t) => <li key={t} className="rounded-sm bg-[var(--panel)] px-sm py-[2px] text-xs">{t}</li>)}
+            </ul>
+          )}
+        </div>
+      </button>
+      <div className="mt-auto flex gap-sm px-md pb-md">
+        {item.status === 'to_do' ? (
+          <>
+            <button onClick={() => onStatus('done')} className="h-8 flex-1 rounded-sm bg-[var(--fg)] text-sm font-medium text-[var(--ground)] transition-opacity duration-200 hover:opacity-90">Done</button>
+            <button onClick={() => onStatus('dismissed')} className="h-8 flex-1 rounded-sm text-sm ring-1 ring-[var(--fg-2)] transition-colors duration-200 hover:bg-[var(--panel)]">Skip</button>
+          </>
+        ) : (
+          <button onClick={() => onStatus('to_do')} className="h-8 flex-1 rounded-sm text-sm ring-1 ring-[var(--fg-2)]">Back to list</button>
+        )}
+      </div>
+    </article>
+  );
+}
