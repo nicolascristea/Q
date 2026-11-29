@@ -1,0 +1,312 @@
+// Q API: the only way into the `catch` schema.
+// Callers: the web app (Supabase Auth session JWT) and agents/MCP (personal token "q_…").
+// It talks to Postgres directly (SUPABASE_DB_URL), so `catch` never needs exposing to PostgREST.
+//
+// Secrets: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_DB_URL (all provided by Supabase),
+//          Q_OWNER_EMAIL (the default owner, who claims every unowned capture on first sign-in),
+//          Q_ALLOWED_ORIGINS (comma-separated, e.g. "https://q.selflux.com,http://localhost:5173").
+
+import postgres from 'npm:postgres@3.4.5';
+import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
+import { clusterTrips, DEFAULT_RANGES, type Home, placeEntity, type Ranges, TABS } from './tabs.ts';
+
+const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3 });
+const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+  auth: { persistSession: false },
+});
+const OWNER_EMAIL = (Deno.env.get('Q_OWNER_EMAIL') ?? '').toLowerCase();
+const ORIGINS = (Deno.env.get('Q_ALLOWED_ORIGINS') ?? 'https://q.selflux.com').split(',').map((s) => s.trim());
+const STATUSES = ['to_do', 'done', 'dismissed'];
+
+type Caller = { userId: string; email: string | null; canWrite: boolean };
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+function cors(req: Request): Record<string, string> {
+  const origin = req.headers.get('origin') ?? '';
+  return {
+    'access-control-allow-origin': ORIGINS.includes(origin) ? origin : ORIGINS[0],
+    'access-control-allow-headers': 'authorization, content-type, apikey, x-client-info',
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    vary: 'origin',
+  };
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Works out who is calling, and makes sure they are a member (or may become one).
+async function authenticate(req: Request): Promise<Caller> {
+  const bearer = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+  if (!bearer) throw new HttpError(401, 'sign in required');
+
+  if (bearer.startsWith('q_')) {
+    const [row] = await sql`
+      update catch.api_tokens set last_used_at = now()
+      where token_hash = ${await sha256Hex(bearer)} and revoked_at is null
+      returning user_id, scope`;
+    if (!row) throw new HttpError(401, 'invalid token');
+    return { userId: row.user_id, email: null, canWrite: row.scope === 'read_write' };
+  }
+
+  const { data, error } = await admin.auth.getUser(bearer);
+  if (error || !data.user) throw new HttpError(401, 'invalid session');
+  const user = data.user;
+  const email = (user.email ?? '').toLowerCase();
+
+  const [member] = await sql`select user_id from catch.members where user_id = ${user.id}`;
+  if (!member) {
+    // First sign-in: the owner, or someone with a pending group invite. Everyone else is turned away.
+    const invites = await sql`select id, group_id from catch.group_invites where lower(email) = ${email} and accepted_at is null`;
+    const isOwner = OWNER_EMAIL !== '' && email === OWNER_EMAIL;
+    if (!isOwner && invites.length === 0) throw new HttpError(403, 'Q is invite-only');
+    await sql.begin(async (tx) => {
+      await tx`insert into catch.members (user_id, display_name, is_default_owner)
+               values (${user.id}, ${user.user_metadata?.name ?? email.split('@')[0]}, ${isOwner})`;
+      for (const inv of invites) {
+        await tx`insert into catch.group_members (group_id, user_id) values (${inv.group_id}, ${user.id}) on conflict do nothing`;
+        await tx`update catch.group_invites set accepted_at = now() where id = ${inv.id}`;
+      }
+    });
+  }
+  return { userId: user.id, email, canWrite: true };
+}
+
+async function homesAndRanges(userId: string): Promise<{ homes: Home[]; ranges: Ranges }> {
+  const homes = (await sql`select id, label, lat, lng from catch.homes where user_id = ${userId}`) as unknown as Home[];
+  const [m] = await sql`select local_miles, road_trip_miles from catch.members where user_id = ${userId}`;
+  return {
+    homes,
+    ranges: { localMiles: m?.local_miles ?? DEFAULT_RANGES.localMiles, roadTripMiles: m?.road_trip_miles ?? DEFAULT_RANGES.roadTripMiles },
+  };
+}
+
+// Everything the caller may see: their own pile plus whatever their groups have shared.
+async function visibleItems(userId: string, opts: { status?: string | null; tag?: string | null; q?: string | null; id?: string | null }) {
+  const status = opts.status ?? null, tag = opts.tag ?? null, q = opts.q?.trim() || null, id = opts.id ?? null;
+  return await sql`
+    with mine as (
+      select entity_id, list_status, tags from catch.user_items where user_id = ${userId}
+    ), shared as (
+      select gs.entity_id,
+             json_agg(json_build_object('group', g.name, 'by', coalesce(m.display_name, 'someone'), 'note', gs.note, 'at', gs.shared_at)
+                      order by gs.shared_at desc) as shares
+      from catch.group_shares gs
+      join catch.group_members gm on gm.group_id = gs.group_id and gm.user_id = ${userId}
+      join catch.groups g on g.id = gs.group_id
+      left join catch.members m on m.user_id = gs.shared_by
+      group by gs.entity_id
+    ), vis as (
+      select coalesce(mine.entity_id, shared.entity_id) as entity_id,
+             coalesce(mine.list_status, 'to_do') as list_status,
+             coalesce(mine.tags, '{}') as tags,
+             mine.entity_id is not null as saved,
+             shared.shares
+      from mine full join shared on shared.entity_id = mine.entity_id
+    )
+    select e.id, e.kind, e.intent, e.title, e.creator, e.year, e.url, e.links, e.address, e.lat, e.lng,
+           e.expires_at, e.price_text, e.design_library_id is not null as in_library,
+           vis.list_status as status, vis.tags, vis.saved, vis.shares,
+           (select count(*)::int from catch.sightings s where s.entity_id = e.id) as times_seen,
+           last.captured_at as last_seen, last.image_path
+    from vis
+    join catch.entities e on e.id = vis.entity_id
+    left join lateral (
+      select c.captured_at, c.image_path from catch.sightings s join catch.captures c on c.id = s.capture_id
+      where s.entity_id = e.id order by c.captured_at desc limit 1
+    ) last on true
+    where (${id}::uuid is null or e.id = ${id}::uuid)
+      and (${status}::text is null or vis.list_status = ${status}::text)
+      and (${tag}::text is null or ${tag}::text = any(vis.tags))
+      and (${q}::text is null
+           or e.search @@ websearch_to_tsquery('simple', ${q}::text)
+           or extensions.word_similarity(${q}::text, e.title) > 0.4
+           or array_to_string(vis.tags, ' ') ilike '%' || ${q}::text || '%'
+           or exists (select 1 from catch.sightings s where s.entity_id = e.id
+                      and (s.evidence ilike '%' || ${q}::text || '%' or s.title_seen ilike '%' || ${q}::text || '%')))
+    order by last.captured_at desc nulls last
+    limit 500`;
+}
+
+async function signImages(paths: (string | null)[]): Promise<Map<string, string>> {
+  const unique = [...new Set(paths.filter((p): p is string => !!p))];
+  const out = new Map<string, string>();
+  if (unique.length === 0) return out;
+  const { data } = await admin.storage.from('catches').createSignedUrls(unique, 600);
+  for (const d of data ?? []) if (d.path && d.signedUrl) out.set(d.path, d.signedUrl);
+  return out;
+}
+
+// Free geocoding with OpenStreetMap Nominatim (max 1 request a second, per its usage policy).
+// Runs in the background after a response, a few places at a time, so places gain coordinates as the pile is used.
+let geocoding = false;
+async function geocodeMissing(limit = 5) {
+  if (geocoding) return;
+  geocoding = true;
+  try {
+    const rows = await sql`
+      select id, address from catch.entities
+      where kind = 'place' and lat is null and address is not null and (geocoded_at is null or geocoded_at < now() - interval '7 days')
+      limit ${limit}`;
+    for (const r of rows) {
+      const u = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q: r.address, format: 'json', limit: '1' })}`;
+      const res = await fetch(u, { headers: { 'user-agent': 'q-catch/0.1 (q.selflux.com)' } }).catch(() => null);
+      const hit = res?.ok ? (await res.json())[0] : null;
+      await sql`
+        update catch.entities set lat = ${hit ? Number(hit.lat) : null}, lng = ${hit ? Number(hit.lon) : null},
+          geocoded_by = ${hit ? 'nominatim' : 'nominatim:none'}, geocoded_at = now()
+        where id = ${r.id}`;
+      await new Promise((ok) => setTimeout(ok, 1100));
+    }
+  } finally {
+    geocoding = false;
+  }
+}
+
+async function decorate(userId: string, rows: Record<string, unknown>[]) {
+  const { homes, ranges } = await homesAndRanges(userId);
+  const urls = await signImages(rows.map((r) => r.image_path as string | null));
+  return rows.map((r) => {
+    const placement = placeEntity(r as never, homes, ranges);
+    const { image_path, ...rest } = r;
+    return { ...rest, ...placement, image_url: image_path ? urls.get(image_path as string) ?? null : null };
+  });
+}
+
+async function assertVisible(userId: string, entityId: string) {
+  const rows = await visibleItems(userId, { id: entityId });
+  if (rows.length === 0) throw new HttpError(404, 'not found');
+}
+
+function json(req: Request, body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...cors(req) } });
+}
+
+async function route(req: Request, caller: Caller, path: string[], url: URL): Promise<unknown> {
+  const write = () => { if (!caller.canWrite) throw new HttpError(403, 'this token is read-only'); };
+  const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+
+  // GET /me
+  if (req.method === 'GET' && path[0] === 'me') {
+    const [m] = await sql`select user_id, display_name, local_miles, road_trip_miles from catch.members where user_id = ${caller.userId}`;
+    const { homes } = await homesAndRanges(caller.userId);
+    const groups = await sql`select g.id, g.name, gm.role from catch.groups g join catch.group_members gm on gm.group_id = g.id where gm.user_id = ${caller.userId}`;
+    return { member: m, homes, groups, tabs: TABS };
+  }
+
+  // GET /pile?tab=&status=&tag=   and   GET /search?q=
+  if (req.method === 'GET' && (path[0] === 'pile' || path[0] === 'search')) {
+    const tab = url.searchParams.get('tab');
+    const rows = await visibleItems(caller.userId, {
+      status: path[0] === 'pile' ? url.searchParams.get('status') ?? 'to_do' : null,
+      tag: url.searchParams.get('tag'),
+      q: path[0] === 'search' ? url.searchParams.get('q') ?? '' : null,
+    });
+    let items = await decorate(caller.userId, rows as never);
+    if (tab) items = items.filter((i) => i.tab === tab);
+    const counts = Object.fromEntries(TABS.map((t) => [t, items.filter((i) => i.tab === t).length]));
+    const trips = tab === 'travel'
+      ? clusterTrips(items.filter((i) => i.travel === 'road_trip' || (i.travel === 'far_away' && (i as Record<string, unknown>).kind === 'place')) as never[])
+          .map((group: { id: string }[]) => group.map((i) => i.id))
+      : undefined;
+    return { items, counts, trips };
+  }
+
+  // GET /items/:id
+  if (req.method === 'GET' && path[0] === 'items' && path[1] && !path[2]) {
+    const rows = await visibleItems(caller.userId, { id: path[1] });
+    if (rows.length === 0) throw new HttpError(404, 'not found');
+    const [item] = await decorate(caller.userId, rows as never);
+    const sightings = await sql`
+      select s.id, s.title_seen, s.creator_seen, s.evidence, s.confidence, s.status,
+             c.ig_handle, c.ig_post_url, c.captured_at, c.image_path
+      from catch.sightings s join catch.captures c on c.id = s.capture_id
+      where s.entity_id = ${path[1]} order by c.captured_at desc`;
+    const urls = await signImages(sightings.map((s) => s.image_path));
+    return {
+      item,
+      sightings: sightings.map(({ image_path, ...s }) => ({ ...s, image_url: image_path ? urls.get(image_path) ?? null : null })),
+    };
+  }
+
+  // POST /items/:id/status {status}
+  if (req.method === 'POST' && path[0] === 'items' && path[2] === 'status') {
+    write();
+    if (!STATUSES.includes(body.status)) throw new HttpError(400, `status must be one of ${STATUSES.join(', ')}`);
+    await assertVisible(caller.userId, path[1]);
+    await sql`
+      insert into catch.user_items (user_id, entity_id, list_status, done_at)
+      values (${caller.userId}, ${path[1]}, ${body.status}, ${body.status === 'done' ? new Date() : null})
+      on conflict (user_id, entity_id) do update set list_status = excluded.list_status, done_at = excluded.done_at`;
+    return { ok: true };
+  }
+
+  // POST /items/:id/tags {tags: string[]}
+  if (req.method === 'POST' && path[0] === 'items' && path[2] === 'tags') {
+    write();
+    const tags = Array.isArray(body.tags)
+      ? [...new Set(body.tags.map((t: unknown) => String(t).trim().toLowerCase()).filter((t: string) => t && t.length <= 40))].slice(0, 30)
+      : null;
+    if (!tags) throw new HttpError(400, 'tags must be an array of strings');
+    await assertVisible(caller.userId, path[1]);
+    await sql`
+      insert into catch.user_items (user_id, entity_id, tags) values (${caller.userId}, ${path[1]}, ${sql.array(tags as string[])})
+      on conflict (user_id, entity_id) do update set tags = excluded.tags`;
+    return { ok: true, tags };
+  }
+
+  // POST /items/:id/save  (a group-shared item into your own pile)
+  if (req.method === 'POST' && path[0] === 'items' && path[2] === 'save') {
+    write();
+    await assertVisible(caller.userId, path[1]);
+    await sql`insert into catch.user_items (user_id, entity_id) values (${caller.userId}, ${path[1]}) on conflict do nothing`;
+    return { ok: true };
+  }
+
+  // POST /homes {label, address}  — geocoded with Nominatim
+  if (req.method === 'POST' && path[0] === 'homes' && !path[1]) {
+    write();
+    const label = String(body.label ?? '').trim().slice(0, 60);
+    const address = String(body.address ?? '').trim();
+    if (!label || !address) throw new HttpError(400, 'label and address are required');
+    const u = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q: address, format: 'json', limit: '1' })}`;
+    const res = await fetch(u, { headers: { 'user-agent': 'q-catch/0.1 (q.selflux.com)' } });
+    const hit = res.ok ? (await res.json())[0] : null;
+    if (!hit) throw new HttpError(422, `couldn't find "${address}"`);
+    const [home] = await sql`
+      insert into catch.homes (user_id, label, lat, lng) values (${caller.userId}, ${label}, ${Number(hit.lat)}, ${Number(hit.lon)})
+      returning id, label, lat, lng`;
+    return { home, matched: hit.display_name };
+  }
+
+  // POST /homes/:id/delete
+  if (req.method === 'POST' && path[0] === 'homes' && path[2] === 'delete') {
+    write();
+    await sql`delete from catch.homes where id = ${path[1]} and user_id = ${caller.userId}`;
+    return { ok: true };
+  }
+
+  throw new HttpError(404, 'no such route');
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors(req) });
+  const url = new URL(req.url);
+  // Path arrives as /q-api/<route...>
+  const path = url.pathname.split('/').filter(Boolean).slice(1);
+  try {
+    const caller = await authenticate(req);
+    const response = json(req, await route(req, caller, path, url));
+    // deno-lint-ignore no-explicit-any
+    (globalThis as any).EdgeRuntime?.waitUntil?.(geocodeMissing());
+    return response;
+  } catch (e) {
+    if (e instanceof HttpError) return json(req, { error: e.message }, e.status);
+    console.error(e);
+    return json(req, { error: 'internal error' }, 500);
+  }
+});
