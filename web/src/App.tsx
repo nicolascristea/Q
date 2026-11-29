@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
-import { api, type Item, type PileResponse } from './lib/api';
+import { api, groups as groupsApi, type Item, type PileResponse } from './lib/api';
+import { inSources, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
+import { QueueControls } from './components/QueueControls';
 import { TABS, type TabId } from './lib/tabs';
 import { SignIn } from './components/SignIn';
 import { ItemCard } from './components/ItemCard';
@@ -34,6 +36,9 @@ export default function App() {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const [prefs, setPrefs] = useState(loadPrefs);
+  const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
+  const updatePrefs = (p: { sources: Sources; sort: Sort }) => { setPrefs(p); savePrefs(p); };
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -52,6 +57,7 @@ export default function App() {
     }
   }, [session, view, status]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (session) groupsApi.list().then((r) => setGroups(r.groups)).catch(() => setGroups([])); }, [session, view.kind]);
 
   const page = view.kind === 'tab' ? view.tab : 'default';
   useEffect(() => { document.body.dataset.page = page; }, [page]);
@@ -102,7 +108,9 @@ export default function App() {
     });
   }
 
-  const items = data?.items ?? [];
+  // Drop selections for groups you're no longer in, then filter and sort on this device.
+  const sources = prefs.sources.filter((s) => s === 'mine' || groups.some((g) => g.id === s));
+  const items = sortItems((data?.items ?? []).filter((i) => inSources(i, sources)), prefs.sort);
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl">
       <header className="flex flex-wrap items-center gap-md">
@@ -134,7 +142,9 @@ export default function App() {
         </ul>
       </nav>
 
-      {view.kind === 'tab' && (
+      {(view.kind === 'tab' || view.kind === 'search') && (
+        <div className="flex flex-wrap items-center justify-between gap-sm">
+        {view.kind === 'tab' ? (
         <div className="flex gap-sm" role="group" aria-label="Status">
           {(['to_do', 'done', 'dismissed'] as const).map((s) => (
             <button key={s} onClick={() => setStatus(s)} aria-pressed={status === s}
@@ -142,6 +152,10 @@ export default function App() {
               {s === 'to_do' ? 'To do' : s === 'done' ? 'Done' : 'Skipped'}
             </button>
           ))}
+        </div>
+        ) : <span />}
+          <QueueControls groups={groups} sources={sources} sort={prefs.sort}
+            onSources={(next) => updatePrefs({ ...prefs, sources: next })} onSort={(sort) => updatePrefs({ ...prefs, sort })} />
         </div>
       )}
 
