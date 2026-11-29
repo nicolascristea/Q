@@ -9,7 +9,9 @@ export function meta(item: Item): string {
 export function ItemCard({ item, onOpen, onStatus }: {
   item: Item; onOpen: () => void; onStatus: (s: Item['status']) => void;
 }) {
-  const shared = item.shares?.[0];
+  // Show who else shared it; on your own shared items, just say where it went.
+  const shared = item.shares?.find((s) => !s.mine);
+  const mineIn = !shared ? item.shares?.find((s) => s.mine) : undefined;
   return (
     <article className="flex flex-col overflow-hidden rounded-sm bg-[var(--panel)] shadow-inset-subtle">
       <button onClick={onOpen} className="text-left" aria-label={`Open ${item.title}`}>
@@ -23,6 +25,7 @@ export function ItemCard({ item, onOpen, onStatus }: {
           <h3 className="text-lg leading-6 font-medium">{item.title}</h3>
           {meta(item) && <p className="text-sm leading-4 text-[var(--fg-2)]">{meta(item)}</p>}
           {shared && <p className="text-sm text-[var(--fg-2)]">Shared by {shared.by} in {shared.group}</p>}
+          {mineIn && <p className="text-sm text-[var(--fg-2)]">Shared with {mineIn.group}</p>}
           {item.tags.length > 0 && (
             <ul className="mt-xs flex flex-wrap gap-xs">
               {item.tags.map((t) => <li key={t} className="rounded-sm bg-[var(--panel)] px-sm py-[2px] text-xs">{t}</li>)}
