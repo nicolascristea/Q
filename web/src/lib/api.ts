@@ -46,3 +46,28 @@ export const account = {
   addHome: (label: string, address: string) => call<{ home: Home; matched: string }>('/homes', { method: 'POST', body: JSON.stringify({ label, address }) }),
   removeHome: (id: string) => call(`/homes/${id}/delete`, { method: 'POST' }),
 };
+
+export type Capture = {
+  id: string; source: string; status: 'new' | 'processing' | 'done' | 'no_items' | 'error';
+  captured_at: string; processed_at: string | null; ig_post_url: string | null; note: string | null;
+  items: number; image_url: string | null;
+};
+export type IngestResult = { status: 'queued' | 'already_caught' | 'over_cap' | 'rejected'; capture_id?: string; error?: string };
+export type Token = { id: string; name: string; scope: 'read' | 'read_write'; created_at: string; last_used_at: string | null };
+
+export const API_BASE = BASE;
+
+export const inputs = {
+  // Sends a multipart form: file (repeatable), url, note. No content-type header, so the browser sets the boundary.
+  add: async (form: FormData) => {
+    const { data } = await supabase.auth.getSession();
+    const res = await fetch(`${BASE}/captures`, { method: 'POST', body: form, headers: { authorization: `Bearer ${data.session?.access_token ?? ''}` } });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error ?? `Q API ${res.status}`);
+    return body as { results: IngestResult[]; queued: number; remaining_today: number | null };
+  },
+  recent: () => call<{ captures: Capture[]; remaining_today: number | null }>('/captures'),
+  tokens: () => call<{ tokens: Token[] }>('/tokens'),
+  newToken: (name: string) => call<Token & { token: string }>('/tokens', { method: 'POST', body: JSON.stringify({ name, scope: 'read_write' }) }),
+  revokeToken: (id: string) => call(`/tokens/${id}/revoke`, { method: 'POST' }),
+};

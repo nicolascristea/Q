@@ -7,8 +7,12 @@ import { SignIn } from './components/SignIn';
 import { ItemCard } from './components/ItemCard';
 import { ItemDetail } from './components/ItemDetail';
 import { Settings } from './components/Settings';
+import { Add } from './components/Add';
+import { SendToQ } from './components/SendToQ';
 
-type View = { kind: 'tab'; tab: TabId } | { kind: 'search'; q: string } | { kind: 'settings' };
+type View = { kind: 'tab'; tab: TabId } | { kind: 'search'; q: string } | { kind: 'settings' } | { kind: 'add' };
+
+const fromShare = new URLSearchParams(window.location.search).has('share');
 
 // A trip's name: the most common region in its stops' addresses (second-to-last address part).
 function tripName(items: Item[]): string {
@@ -23,7 +27,7 @@ function tripName(items: Item[]): string {
 
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
-  const [view, setView] = useState<View>({ kind: 'tab', tab: 'places' });
+  const [view, setView] = useState<View>(fromShare ? { kind: 'add' } : { kind: 'tab', tab: 'places' });
   const [status, setStatus] = useState<Item['status']>('to_do');
   const [data, setData] = useState<PileResponse | null>(null);
   const [error, setError] = useState('');
@@ -37,7 +41,7 @@ export default function App() {
   }, []);
 
   const load = useCallback(async () => {
-    if (!session || view.kind === 'settings') return;
+    if (!session || view.kind === 'settings' || view.kind === 'add') return;
     setError('');
     try {
       setData(view.kind === 'tab' ? await api.pile(view.tab, status) : await api.search(view.q));
@@ -107,7 +111,9 @@ export default function App() {
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search titles, places, tags, captions" aria-label="Search"
             className="h-10 w-full rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]" />
         </form>
-        <button onClick={() => setView({ kind: 'settings' })} className="ml-auto text-sm tablet:ml-0 text-[var(--fg-2)] underline underline-offset-4">Settings</button>
+        <button onClick={() => setView({ kind: 'add' })} aria-current={view.kind === 'add' ? 'page' : undefined}
+          className="ml-auto h-8 rounded-sm bg-[var(--fg)] px-md text-sm font-medium text-[var(--ground)] tablet:ml-0">Add</button>
+        <button onClick={() => setView({ kind: 'settings' })} className="text-sm text-[var(--fg-2)] underline underline-offset-4">Settings</button>
         <button onClick={() => supabase.auth.signOut()} className="text-sm text-[var(--fg-2)] underline underline-offset-4">Sign out</button>
       </header>
 
@@ -141,7 +147,8 @@ export default function App() {
       {error && <p role="alert" className="rounded-sm bg-[var(--panel)] p-md">{error}</p>}
 
       <main className="flex flex-col gap-xl">
-        {view.kind === 'settings' && <Settings />}
+        {view.kind === 'settings' && <><Settings /><SendToQ /></>}
+        {view.kind === 'add' && <Add fromShare={fromShare} />}
         {view.kind === 'search' && (
           <>
             <h2 className="text-[32px] font-light tracking-[-1px]">{items.length} {items.length === 1 ? 'result' : 'results'} for “{view.q}”</h2>
