@@ -10,6 +10,7 @@
 import postgres from 'npm:postgres@3.4.5';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import { clusterTrips, DEFAULT_RANGES, type Home, placeEntity, type Ranges, TABS } from './tabs.ts';
+import { ingest, remainingToday, uploadsFromForm } from './inputs.ts';
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3 });
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -191,7 +192,66 @@ function json(req: Request, body: unknown, status = 200) {
 
 async function route(req: Request, caller: Caller, path: string[], url: URL): Promise<unknown> {
   const write = () => { if (!caller.canWrite) throw new HttpError(403, 'this token is read-only'); };
+  const sessionOnly = () => { if (caller.email === null) throw new HttpError(403, 'sign in on q.selflux.com to do this'); };
+
+  // POST /captures  — multipart: file (one or more images), url, text, title, note. Or JSON {url, note}.
+  // Used by the Add screen, the home-screen share target and the iPhone Shortcut (personal token).
+  if (req.method === 'POST' && path[0] === 'captures' && !path[1]) {
+    write();
+    const isForm = (req.headers.get('content-type') ?? '').includes('multipart/form-data');
+    const uploads = isForm
+      ? await uploadsFromForm(await req.formData())
+      : await req.json().then((b) => [{ url: b.url ?? null, note: b.note ?? null }]).catch(() => []);
+    const source = caller.email === null ? 'shortcut' : 'web';
+    const results = [];
+    for (const u of uploads) results.push(await ingest(sql, admin, caller.userId, source, u));
+    const queued = results.filter((r) => r.status === 'queued').length;
+    return { results, queued, remaining_today: await remainingToday(sql, caller.userId) };
+  }
+
   const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+
+  // GET /captures  — what I've sent lately, and whether it has been read yet
+  if (req.method === 'GET' && path[0] === 'captures' && !path[1]) {
+    const rows = await sql`
+      select c.id, c.source, c.status, c.captured_at, c.processed_at, c.ig_post_url, c.note, c.image_path,
+             (select count(*)::int from catch.sightings s where s.capture_id = c.id and s.entity_id is not null) as items
+      from catch.captures c
+      where c.owner_id = ${caller.userId}
+         or c.id in (select capture_id from catch.capture_senders where user_id = ${caller.userId})
+      order by c.captured_at desc limit 30`;
+    const urls = await signImages(rows.map((r) => r.image_path));
+    return {
+      captures: rows.map(({ image_path, ...r }) => ({ ...r, image_url: image_path ? urls.get(image_path) ?? null : null })),
+      remaining_today: await remainingToday(sql, caller.userId),
+    };
+  }
+
+  // Personal tokens for the iPhone Shortcut and agents. Made and revoked only from a signed-in session.
+  // GET /tokens   POST /tokens {name, scope}   POST /tokens/:id/revoke
+  if (path[0] === 'tokens') {
+    sessionOnly();
+    if (req.method === 'GET' && !path[1]) {
+      return { tokens: await sql`
+        select id, name, scope, created_at, last_used_at from catch.api_tokens
+        where user_id = ${caller.userId} and revoked_at is null order by created_at desc` };
+    }
+    if (req.method === 'POST' && !path[1]) {
+      const name = String(body.name ?? '').trim().slice(0, 60) || 'Send to Q';
+      const scope = body.scope === 'read' ? 'read' : 'read_write';
+      const raw = new Uint8Array(24);
+      crypto.getRandomValues(raw);
+      const token = 'q_' + [...raw].map((b) => b.toString(16).padStart(2, '0')).join('');
+      const [row] = await sql`
+        insert into catch.api_tokens (user_id, name, token_hash, scope)
+        values (${caller.userId}, ${name}, ${await sha256Hex(token)}, ${scope}) returning id, name, scope, created_at`;
+      return { token, ...row }; // the token is shown once and never stored
+    }
+    if (req.method === 'POST' && path[2] === 'revoke') {
+      await sql`update catch.api_tokens set revoked_at = now() where id = ${path[1]} and user_id = ${caller.userId}`;
+      return { ok: true };
+    }
+  }
 
   // GET /me
   if (req.method === 'GET' && path[0] === 'me') {
