@@ -112,3 +112,33 @@ export async function uploadsFromForm(form: FormData): Promise<Upload[]> {
     bytes: new Uint8Array(await f.arrayBuffer()), type: f.type || 'image/jpeg', url, note,
   })));
 }
+
+// Email-in via Postmark inbound: people email or forward screenshots and links to the Q address.
+// The sender must be a Q member (matched on their sign-in email). Unknown senders are ignored.
+type PostmarkInbound = {
+  FromFull?: { Email?: string }; From?: string; Subject?: string; TextBody?: string; StrippedTextReply?: string;
+  Headers?: { Name: string; Value: string }[];
+  Attachments?: { Name?: string; Content?: string; ContentType?: string; ContentLength?: number }[];
+};
+
+export function senderLooksForged(msg: PostmarkInbound): boolean {
+  const spf = msg.Headers?.find((h) => h.Name.toLowerCase() === 'received-spf')?.Value.toLowerCase() ?? '';
+  return spf.startsWith('fail') || spf.startsWith('softfail');
+}
+
+export function uploadsFromEmail(msg: PostmarkInbound): Upload[] {
+  const subject = (msg.Subject ?? '').replace(/^(fwd?|fw|re):\s*/i, '').trim();
+  const body = msg.StrippedTextReply || msg.TextBody || '';
+  const url = firstLink(subject, body);
+  const note = subject && subject !== url ? subject : null;
+  const images = (msg.Attachments ?? []).filter((a) => a.Content && IMAGE_TYPES[(a.ContentType ?? '').toLowerCase()]);
+  if (images.length === 0) return url ? [{ url, note }] : [];
+  return images.slice(0, 20).map((a) => ({
+    bytes: Uint8Array.from(atob(a.Content!), (c) => c.charCodeAt(0)),
+    type: (a.ContentType ?? '').toLowerCase(), url, note,
+  }));
+}
+
+export function senderEmail(msg: PostmarkInbound): string {
+  return (msg.FromFull?.Email ?? msg.From ?? '').trim().toLowerCase();
+}
