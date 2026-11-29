@@ -98,7 +98,8 @@ async function visibleItems(userId: string, opts: { status?: string | null; tag?
       select entity_id, list_status, tags from catch.user_items where user_id = ${userId}
     ), shared as (
       select gs.entity_id,
-             json_agg(json_build_object('group', g.name, 'by', coalesce(m.display_name, 'someone'), 'note', gs.note, 'at', gs.shared_at)
+             json_agg(json_build_object('group', g.name, 'group_id', g.id, 'by', coalesce(m.display_name, 'someone'), 'mine', gs.shared_by = ${userId},
+                                        'note', gs.note, 'at', gs.shared_at)
                       order by gs.shared_at desc) as shares
       from catch.group_shares gs
       join catch.group_members gm on gm.group_id = gs.group_id and gm.user_id = ${userId}
@@ -181,6 +182,8 @@ async function decorate(userId: string, rows: Record<string, unknown>[]) {
     return { ...rest, ...placement, image_url: image_path ? urls.get(image_path as string) ?? null : null };
   });
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function assertVisible(userId: string, entityId: string) {
   const rows = await visibleItems(userId, { id: entityId });
@@ -321,6 +324,45 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
       insert into catch.user_items (user_id, entity_id, tags) values (${caller.userId}, ${path[1]}, ${sql.array(tags as string[])})
       on conflict (user_id, entity_id) do update set tags = excluded.tags`;
     return { ok: true, tags };
+  }
+
+  // POST /items/:id/share {group_id, note?}  — share an item you can see with a group you belong to
+  if (req.method === 'POST' && path[0] === 'items' && path[2] === 'share') {
+    write();
+    const groupId = String(body.group_id ?? '');
+    if (!UUID.test(groupId)) throw new HttpError(400, 'group_id is required');
+    const note = typeof body.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 1000) : null;
+    const [gm] = await sql`select 1 from catch.group_members where group_id = ${groupId} and user_id = ${caller.userId}`;
+    if (!gm) throw new HttpError(404, 'group not found');
+    await assertVisible(caller.userId, path[1]);
+    await sql`
+      insert into catch.group_shares (group_id, entity_id, shared_by, note) values (${groupId}, ${path[1]}, ${caller.userId}, ${note})
+      on conflict (group_id, entity_id, shared_by) do update set note = coalesce(excluded.note, catch.group_shares.note)`;
+    return { ok: true };
+  }
+
+  // POST /items/:id/unshare {group_id}  — take back your own share
+  if (req.method === 'POST' && path[0] === 'items' && path[2] === 'unshare') {
+    write();
+    const groupId = String(body.group_id ?? '');
+    if (!UUID.test(groupId)) throw new HttpError(400, 'group_id is required');
+    await sql`delete from catch.group_shares where group_id = ${groupId} and entity_id = ${path[1]} and shared_by = ${caller.userId}`;
+    return { ok: true };
+  }
+
+  // GET /groups  — my groups, who is in them, and (for owners) who is invited but hasn't signed in yet
+  if (req.method === 'GET' && path[0] === 'groups' && !path[1]) {
+    const groups = await sql`
+      select g.id, g.name, me.role,
+             (select json_agg(json_build_object('name', coalesce(m.display_name, 'someone'), 'role', gm.role, 'me', gm.user_id = ${caller.userId}) order by gm.joined_at)
+                from catch.group_members gm left join catch.members m on m.user_id = gm.user_id where gm.group_id = g.id) as members,
+             case when me.role = 'owner' then
+               (select coalesce(json_agg(i.email order by i.created_at), '[]') from catch.group_invites i where i.group_id = g.id and i.accepted_at is null)
+             end as invited,
+             (select count(*)::int from catch.group_shares gs where gs.group_id = g.id) as shared
+      from catch.groups g join catch.group_members me on me.group_id = g.id and me.user_id = ${caller.userId}
+      order by g.created_at`;
+    return { groups };
   }
 
   // POST /items/:id/save  (a group-shared item into your own pile)

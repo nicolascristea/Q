@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import type { TabId } from './tabs';
 
-export type Share = { group: string; by: string; note: string | null; at: string };
+export type Share = { group: string; group_id: string; by: string; mine: boolean; note: string | null; at: string };
 export type Item = {
   id: string; kind: string; intent: string | null; title: string; creator: string | null; year: number | null;
   url: string | null; links: Record<string, string>; address: string | null;
@@ -37,7 +37,15 @@ export const api = {
   setStatus: (id: string, status: Item['status']) => call(`/items/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
   setTags: (id: string, tags: string[]) => call<{ tags: string[] }>(`/items/${id}/tags`, { method: 'POST', body: JSON.stringify({ tags }) }),
   save: (id: string) => call(`/items/${id}/save`, { method: 'POST' }),
+  share: (id: string, group_id: string) => call(`/items/${id}/share`, { method: 'POST', body: JSON.stringify({ group_id }) }),
+  unshare: (id: string, group_id: string) => call(`/items/${id}/unshare`, { method: 'POST', body: JSON.stringify({ group_id }) }),
 };
+
+export type Group = {
+  id: string; name: string; role: 'owner' | 'member';
+  members: { name: string; role: string; me: boolean }[]; invited: string[] | null; shared: number;
+};
+export const groups = { list: () => call<{ groups: Group[] }>('/groups') };
 
 export type Home = { id: string; label: string; lat: number; lng: number };
 export type Me = { member: { display_name: string | null; local_miles: number; road_trip_miles: number }; homes: Home[]; groups: { id: string; name: string; role: string }[] };

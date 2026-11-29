@@ -7,6 +7,7 @@ import { SignIn } from './components/SignIn';
 import { ItemCard } from './components/ItemCard';
 import { ItemDetail } from './components/ItemDetail';
 import { Settings } from './components/Settings';
+import { Groups } from './components/Groups';
 import { Add } from './components/Add';
 import { SendToQ } from './components/SendToQ';
 
@@ -147,7 +148,7 @@ export default function App() {
       {error && <p role="alert" className="rounded-sm bg-[var(--panel)] p-md">{error}</p>}
 
       <main className="flex flex-col gap-xl">
-        {view.kind === 'settings' && <><Settings /><SendToQ /></>}
+        {view.kind === 'settings' && <><Groups /><Settings /><SendToQ /></>}
         {view.kind === 'add' && <Add fromShare={fromShare} />}
         {view.kind === 'search' && (
           <>
