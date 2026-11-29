@@ -7,6 +7,7 @@ import type postgres from 'npm:postgres@3.4.5';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.49.4';
 
 export const MAX_BYTES = 10 * 1024 * 1024;
+const SIGNED_URL_SECONDS = 7 * 24 * 60 * 60; // the daily run must pick it up within a week
 export const IMAGE_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif',
 };
@@ -84,9 +85,14 @@ export async function ingest(
   const up = await admin.storage.from('catches').upload(path, u.bytes, { contentType: u.type, upsert: false });
   if (up.error && !String(up.error.message).toLowerCase().includes('exists')) throw new Error(`storage: ${up.error.message}`);
 
+  // The Mac mini run has no service-role key, so it downloads queued images through this signed URL (7 days).
+  const signed = await admin.storage.from('catches').createSignedUrl(path, SIGNED_URL_SECONDS);
+  if (signed.error) throw new Error(`sign: ${signed.error.message}`);
+  const expires = new Date(Date.now() + SIGNED_URL_SECONDS * 1000);
+
   const [row] = await sql`
-    insert into catch.captures (source, owner_id, image_path, image_sha256, ig_post_url, note, status)
-    values (${source}, ${userId}, ${path}, ${sha}, ${igUrl}, ${note}, 'new')
+    insert into catch.captures (source, owner_id, image_path, image_sha256, signed_url, signed_url_expires_at, ig_post_url, note, status)
+    values (${source}, ${userId}, ${path}, ${sha}, ${signed.data.signedUrl}, ${expires}, ${igUrl}, ${note}, 'new')
     on conflict (image_sha256) do nothing
     returning id`;
   if (!row) return { status: 'already_caught' };

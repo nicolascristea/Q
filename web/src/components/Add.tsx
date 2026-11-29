@@ -80,7 +80,7 @@ export function Add({ fromShare }: { fromShare: boolean }) {
     <section className="flex max-w-[600px] flex-col gap-xl">
       <form onSubmit={send} className="flex flex-col gap-md">
         <h2 className="text-[32px] font-light tracking-[-1px] tablet:text-[38px]">Add to Q</h2>
-        <p className="text-[var(--fg-2)]">Screenshots of posts, or a link to an Instagram post, film, book, place or anything else.</p>
+        <p className="text-[var(--fg-2)]">Screenshots of posts, or a link to a film, book, place or anything else. For Instagram, send a screenshot: Q can't open Instagram links without signing in.</p>
 
         <label htmlFor="add-files" className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">Screenshots</label>
         <input id="add-files" ref={picker} type="file" accept="image/*" multiple
