@@ -1,0 +1,46 @@
+import { supabase } from './supabase';
+const BASE = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/q-api`;
+async function call(path, init) {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    const res = await fetch(`${BASE}${path}`, {
+        ...init,
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${token ?? ''}`, ...(init?.headers ?? {}) },
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok)
+        throw new Error(body.error ?? `Q API ${res.status}`);
+    return body;
+}
+export const api = {
+    pile: (tab, status = 'to_do') => call(`/pile?tab=${tab}&status=${status}`),
+    search: (q) => call(`/search?q=${encodeURIComponent(q)}`),
+    item: (id) => call(`/items/${id}`),
+    setStatus: (id, status) => call(`/items/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
+    setTags: (id, tags) => call(`/items/${id}/tags`, { method: 'POST', body: JSON.stringify({ tags }) }),
+    save: (id) => call(`/items/${id}/save`, { method: 'POST' }),
+    share: (id, group_id) => call(`/items/${id}/share`, { method: 'POST', body: JSON.stringify({ group_id }) }),
+    unshare: (id, group_id) => call(`/items/${id}/unshare`, { method: 'POST', body: JSON.stringify({ group_id }) }),
+};
+export const groups = { list: () => call('/groups') };
+export const account = {
+    me: () => call('/me'),
+    addHome: (label, address) => call('/homes', { method: 'POST', body: JSON.stringify({ label, address }) }),
+    removeHome: (id) => call(`/homes/${id}/delete`, { method: 'POST' }),
+};
+export const API_BASE = BASE;
+export const inputs = {
+    // Sends a multipart form: file (repeatable), url, note. No content-type header, so the browser sets the boundary.
+    add: async (form) => {
+        const { data } = await supabase.auth.getSession();
+        const res = await fetch(`${BASE}/captures`, { method: 'POST', body: form, headers: { authorization: `Bearer ${data.session?.access_token ?? ''}` } });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok)
+            throw new Error(body.error ?? `Q API ${res.status}`);
+        return body;
+    },
+    recent: () => call('/captures'),
+    tokens: () => call('/tokens'),
+    newToken: (name) => call('/tokens', { method: 'POST', body: JSON.stringify({ name, scope: 'read_write' }) }),
+    revokeToken: (id) => call(`/tokens/${id}/revoke`, { method: 'POST' }),
+};

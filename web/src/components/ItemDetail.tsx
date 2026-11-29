@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, type Item, type Sighting } from '../lib/api';
+import { api, groups as groupsApi, type Group, type Item, type Sighting } from '../lib/api';
 import { meta } from './ItemCard';
 
 export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const [data, setData] = useState<{ item: Item; sightings: Sighting[] } | null>(null);
   const [error, setError] = useState('');
   const [tagDraft, setTagDraft] = useState('');
+  const [groups, setGroups] = useState<Group[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => { api.item(id).then(setData).catch((e) => setError(e.message)); }, [id]);
+  useEffect(() => { groupsApi.list().then((r) => setGroups(r.groups)).catch(() => setGroups([])); }, []);
 
   async function act(fn: () => Promise<unknown>) {
     try { await fn(); setData(await api.item(id)); onChanged(); } catch (e) { setError((e as Error).message); }
@@ -40,6 +42,16 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                 </button>
               ))}
               {!item.saved && <button onClick={() => act(() => api.save(item.id))} className="h-9 rounded-sm px-md text-sm ring-1 ring-[var(--label)]">Save to my pile</button>}
+              {groups.map((g) => {
+                const mine = item.shares?.some((s) => s.group_id === g.id && s.mine);
+                return (
+                  <button key={g.id} aria-pressed={!!mine}
+                    onClick={() => act(() => mine ? api.unshare(item.id, g.id) : api.share(item.id, g.id))}
+                    className={`h-9 rounded-sm px-md text-sm ${mine ? 'bg-[var(--fg)] text-[var(--ground)]' : 'ring-1 ring-[var(--label)]'}`}>
+                    {mine ? `Shared with ${g.name}` : `Share with ${g.name}`}
+                  </button>
+                );
+              })}
               {item.tab === 'design' && (
                 <button disabled title="Coming in the next release" className="h-9 rounded-sm px-md text-sm opacity-60 ring-1 ring-[var(--fg-2)]">
                   {item.in_library ? 'In Design Library' : 'Send to Design Library'}
