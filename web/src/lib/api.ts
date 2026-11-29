@@ -6,7 +6,7 @@ export type Item = {
   id: string; kind: string; intent: string | null; title: string; creator: string | null; year: number | null;
   url: string | null; links: Record<string, string>; address: string | null; topics: string[];
   expires_at: string | null; price_text: string | null; in_library: boolean;
-  status: 'to_do' | 'done' | 'dismissed'; tags: string[]; saved: boolean; private: boolean; shares: Share[] | null;
+  status: 'to_do' | 'done' | 'dismissed'; tags: string[]; saved: boolean; private: boolean; added_by_me: boolean; shares: Share[] | null;
   times_seen: number; last_seen: string | null; image_url: string | null;
   tab: TabId; travel?: 'road_trip' | 'far_away'; miles?: number | null;
 };

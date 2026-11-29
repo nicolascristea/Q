@@ -14,7 +14,7 @@ export function ItemCard({ item, onOpen, onStatus }: {
   const shared = item.shares?.find((s) => !s.mine);
   const mineIn = !shared ? item.shares?.find((s) => s.mine) : undefined;
   return (
-    <article className="flex flex-col overflow-hidden rounded-sm bg-[var(--panel)] shadow-inset-subtle">
+    <article className={`flex flex-col overflow-hidden rounded-sm bg-[var(--panel)] shadow-inset-subtle transition-opacity duration-200 ${item.status === 'done' ? 'opacity-60' : ''}`}>
       <button onClick={onOpen} className="text-left" aria-label={`Open ${item.title}`}>
         {item.image_url ? (
           <Shot src={item.image_url} alt="" loading="lazy" boxRatio={4 / 5} className="aspect-[4/5] w-full" />
@@ -23,7 +23,7 @@ export function ItemCard({ item, onOpen, onStatus }: {
         )}
         <div className="flex flex-col gap-xs p-md">
           <span className="text-xs tracking-[0.1em] uppercase text-[var(--label)]">{item.kind}{item.intent ? ` · ${item.intent}` : ''}</span>
-          <h3 className="text-lg leading-6 font-medium">{item.title}</h3>
+          <h3 className={`text-lg leading-6 font-medium ${item.status === 'done' ? 'line-through decoration-1' : ''}`}>{item.title}</h3>
           {meta(item) && <p className="text-sm leading-4 text-[var(--fg-2)]">{meta(item)}</p>}
           {shared && <p className="text-sm text-[var(--fg-2)]">Shared by {shared.by} in {shared.group}</p>}
           {mineIn && <p className="text-sm text-[var(--fg-2)]">Shared with {mineIn.group}</p>}
@@ -38,8 +38,10 @@ export function ItemCard({ item, onOpen, onStatus }: {
         {item.status === 'to_do' ? (
           <>
             <button onClick={() => onStatus('done')} className="h-8 flex-1 rounded-sm bg-[var(--fg)] text-sm font-medium text-[var(--ground)] transition-opacity duration-200 hover:opacity-90">Done</button>
-            <button onClick={() => onStatus('dismissed')} className="h-8 flex-1 rounded-sm text-sm ring-1 ring-[var(--fg-2)] transition-colors duration-200 hover:bg-[var(--panel)]">Skip</button>
+            {item.added_by_me && <button onClick={() => onStatus('dismissed')} className="h-8 flex-1 rounded-sm text-sm ring-1 ring-[var(--fg-2)] transition-colors duration-200 hover:bg-[var(--panel)]">Skip</button>}
           </>
+        ) : item.status === 'done' ? (
+          <button onClick={() => onStatus('to_do')} aria-label={`Mark ${item.title} not done`} className="h-8 flex-1 rounded-sm text-sm ring-1 ring-[var(--fg-2)]">✓ Done · undo</button>
         ) : (
           <button onClick={() => onStatus('to_do')} className="h-8 flex-1 rounded-sm text-sm ring-1 ring-[var(--fg-2)]">Back to list</button>
         )}

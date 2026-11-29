@@ -117,7 +117,9 @@ export default function App() {
   const topicCounts = new Map<string, number>();
   if (showTopics) for (const i of queued) for (const t of i.topics ?? []) topicCounts.set(t, (topicCounts.get(t) ?? 0) + 1);
   const activeTopic = showTopics && topic && topicCounts.has(topic) ? topic : null;
-  const items = activeTopic ? queued.filter((i) => i.topics?.includes(activeTopic)) : queued;
+  const filtered = activeTopic ? queued.filter((i) => i.topics?.includes(activeTopic)) : queued;
+  // Done items stay on the To do list, below everything still to do.
+  const items = [...filtered.filter((i) => i.status !== 'done'), ...filtered.filter((i) => i.status === 'done')];
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl">
       <header className="flex flex-wrap items-center gap-md">

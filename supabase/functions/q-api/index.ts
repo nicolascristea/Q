@@ -118,6 +118,13 @@ async function visibleItems(userId: string, opts: { status?: string | null; tag?
     select e.id, e.kind, e.intent, e.title, e.creator, e.year, e.url, e.links, e.address, e.lat, e.lng, coalesce(e.topics, '{}') as topics,
            e.expires_at, e.price_text, e.design_library_id is not null as in_library,
            vis.list_status as status, vis.tags, vis.saved, vis.private, vis.shares,
+           -- You added it if one of your own screenshots found it, or it's in your pile and nobody else shared it with you.
+           (exists (select 1 from catch.sightings s join catch.captures c on c.id = s.capture_id
+                    where s.entity_id = e.id
+                      and (c.owner_id = ${userId}
+                           or exists (select 1 from catch.capture_senders cs where cs.capture_id = c.id and cs.user_id = ${userId})))
+            or (vis.saved and not exists (select 1 from json_array_elements(coalesce(vis.shares, '[]'::json)) x where not (x->>'mine')::boolean))
+           ) as added_by_me,
            (select count(*)::int from catch.sightings s where s.entity_id = e.id) as times_seen,
            last.captured_at as last_seen, last.image_path
     from vis
@@ -127,7 +134,9 @@ async function visibleItems(userId: string, opts: { status?: string | null; tag?
       where s.entity_id = e.id order by c.captured_at desc limit 1
     ) last on true
     where (${id}::uuid is null or e.id = ${id}::uuid)
-      and (${status}::text is null or vis.list_status = ${status}::text)
+      -- The To do list keeps your done items too (shown at the bottom); Done and Skipped show only those.
+      and (${status}::text is null or vis.list_status = ${status}::text
+           or (${status}::text = 'to_do' and vis.list_status = 'done'))
       and (${tag}::text is null or ${tag}::text = any(vis.tags))
       and (${q}::text is null
            or e.search @@ websearch_to_tsquery('simple', ${q}::text)
@@ -319,7 +328,10 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
   if (req.method === 'POST' && path[0] === 'items' && path[2] === 'status') {
     write();
     if (!STATUSES.includes(body.status)) throw new HttpError(400, `status must be one of ${STATUSES.join(', ')}`);
-    await assertVisible(caller.userId, path[1]);
+    const [it] = await visibleItems(caller.userId, { id: path[1] });
+    if (!it) throw new HttpError(404, 'not found');
+    // Skipping is for the person who added it; anyone can mark something done for themselves.
+    if (body.status === 'dismissed' && !it.added_by_me) throw new HttpError(403, 'only the person who added this can skip it');
     await sql`
       insert into catch.user_items (user_id, entity_id, list_status, done_at)
       values (${caller.userId}, ${path[1]}, ${body.status}, ${body.status === 'done' ? new Date() : null})
