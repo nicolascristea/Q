@@ -3,7 +3,8 @@
 // It talks to Postgres directly (SUPABASE_DB_URL), so `catch` never needs exposing to PostgREST.
 //
 // Secrets: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_DB_URL (all provided by Supabase),
-//          Q_OWNER_EMAIL (the default owner, who claims every unowned capture on first sign-in),
+//          Q_OWNER_EMAIL (optional: the default owner, who claims every unowned capture on first sign-in;
+//          without it, the owner's catch.members row is inserted by hand with is_default_owner = true),
 //          Q_ALLOWED_ORIGINS (comma-separated, e.g. "https://q.selflux.com,http://localhost:5173").
 
 import postgres from 'npm:postgres@3.4.5';
@@ -15,7 +16,9 @@ const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE
   auth: { persistSession: false },
 });
 const OWNER_EMAIL = (Deno.env.get('Q_OWNER_EMAIL') ?? '').toLowerCase();
-const ORIGINS = (Deno.env.get('Q_ALLOWED_ORIGINS') ?? 'https://q.selflux.com').split(',').map((s) => s.trim());
+const ORIGINS = (Deno.env.get('Q_ALLOWED_ORIGINS') ?? 'https://q.selflux.com,http://localhost:5173').split(',').map((s) => s.trim());
+// Vercel preview deployments. CORS is not the security boundary here (every call needs a bearer token).
+const PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.vercel\.app$/;
 const STATUSES = ['to_do', 'done', 'dismissed'];
 
 type Caller = { userId: string; email: string | null; canWrite: boolean };
@@ -27,7 +30,7 @@ class HttpError extends Error {
 function cors(req: Request): Record<string, string> {
   const origin = req.headers.get('origin') ?? '';
   return {
-    'access-control-allow-origin': ORIGINS.includes(origin) ? origin : ORIGINS[0],
+    'access-control-allow-origin': ORIGINS.includes(origin) || PREVIEW_ORIGIN.test(origin) ? origin : ORIGINS[0],
     'access-control-allow-headers': 'authorization, content-type, apikey, x-client-info',
     'access-control-allow-methods': 'GET, POST, OPTIONS',
     vary: 'origin',
