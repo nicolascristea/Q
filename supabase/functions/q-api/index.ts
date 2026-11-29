@@ -5,12 +5,13 @@
 // Secrets: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_DB_URL (all provided by Supabase),
 //          Q_OWNER_EMAIL (optional: the default owner, who claims every unowned capture on first sign-in;
 //          without it, the owner's catch.members row is inserted by hand with is_default_owner = true),
-//          Q_ALLOWED_ORIGINS (comma-separated, e.g. "https://q.selflux.com,http://localhost:5173").
+//          Q_ALLOWED_ORIGINS (comma-separated, e.g. "https://q.selflux.com,http://localhost:5173"),
+//          Q_INBOUND_SECRET (the password in the Postmark inbound webhook URL: https://postmark:<secret>@…/q-api/inbound/postmark).
 
 import postgres from 'npm:postgres@3.4.5';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import { clusterTrips, DEFAULT_RANGES, type Home, placeEntity, type Ranges, TABS } from './tabs.ts';
-import { ingest, remainingToday, uploadsFromForm } from './inputs.ts';
+import { ingest, remainingToday, senderEmail, senderLooksForged, uploadsFromEmail, uploadsFromForm } from './inputs.ts';
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3 });
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -356,12 +357,38 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
   throw new HttpError(404, 'no such route');
 }
 
+// POST /inbound/postmark  — Postmark's inbound webhook, protected by basic auth with Q_INBOUND_SECRET.
+// Always answers 200 once authenticated, so Postmark doesn't retry mail we chose to ignore.
+async function inboundEmail(req: Request): Promise<Response> {
+  const secret = Deno.env.get('Q_INBOUND_SECRET') ?? '';
+  const given = atob((req.headers.get('authorization') ?? '').replace(/^Basic\s+/i, '') || '').split(':').slice(1).join(':');
+  if (!secret || given.length !== secret.length || !timingSafeEqual(given, secret)) return new Response('unauthorized', { status: 401 });
+  const msg = await req.json().catch(() => null);
+  if (!msg) return new Response('bad json', { status: 400 });
+  const from = senderEmail(msg);
+  if (!from || senderLooksForged(msg)) return new Response('ignored', { status: 200 });
+  const [member] = await sql`
+    select m.user_id from catch.members m join auth.users u on u.id = m.user_id where lower(u.email) = ${from}`;
+  if (!member) { console.log(`inbound: ignored mail from a non-member`); return new Response('ignored', { status: 200 }); }
+  const results = [];
+  for (const u of uploadsFromEmail(msg)) results.push((await ingest(sql, admin, member.user_id, 'email', u)).status);
+  console.log(`inbound: ${results.join(', ') || 'nothing to add'}`);
+  return new Response('ok', { status: 200 });
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.min(a.length, b.length); i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors(req) });
   const url = new URL(req.url);
   // Path arrives as /q-api/<route...>
   const path = url.pathname.split('/').filter(Boolean).slice(1);
   try {
+    if (req.method === 'POST' && path[0] === 'inbound' && path[1] === 'postmark') return await inboundEmail(req);
     const caller = await authenticate(req);
     const response = json(req, await route(req, caller, path, url));
     // deno-lint-ignore no-explicit-any
