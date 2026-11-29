@@ -6,7 +6,7 @@ export type Item = {
   id: string; kind: string; intent: string | null; title: string; creator: string | null; year: number | null;
   url: string | null; links: Record<string, string>; address: string | null;
   expires_at: string | null; price_text: string | null; in_library: boolean;
-  status: 'to_do' | 'done' | 'dismissed'; tags: string[]; saved: boolean; shares: Share[] | null;
+  status: 'to_do' | 'done' | 'dismissed'; tags: string[]; saved: boolean; private: boolean; shares: Share[] | null;
   times_seen: number; last_seen: string | null; image_url: string | null;
   tab: TabId; travel?: 'road_trip' | 'far_away'; miles?: number | null;
 };
@@ -48,11 +48,12 @@ export type Group = {
 export const groups = { list: () => call<{ groups: Group[] }>('/groups') };
 
 export type Home = { id: string; label: string; lat: number; lng: number };
-export type Me = { member: { display_name: string | null; local_miles: number; road_trip_miles: number }; homes: Home[]; groups: { id: string; name: string; role: string }[] };
+export type Me = { member: { display_name: string | null; local_miles: number; road_trip_miles: number; share_group_id: string | null }; homes: Home[]; groups: { id: string; name: string; role: string }[] };
 export const account = {
   me: () => call<Me>('/me'),
   addHome: (label: string, address: string) => call<{ home: Home; matched: string }>('/homes', { method: 'POST', body: JSON.stringify({ label, address }) }),
   removeHome: (id: string) => call(`/homes/${id}/delete`, { method: 'POST' }),
+  setSharing: (group_id: string | null) => call('/me/sharing', { method: 'POST', body: JSON.stringify({ group_id }) }),
 };
 
 export type Capture = {
