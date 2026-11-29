@@ -22,7 +22,15 @@ export const api = {
     share: (id, group_id) => call(`/items/${id}/share`, { method: 'POST', body: JSON.stringify({ group_id }) }),
     unshare: (id, group_id) => call(`/items/${id}/unshare`, { method: 'POST', body: JSON.stringify({ group_id }) }),
 };
-export const groups = { list: () => call('/groups') };
+const post = (path, body = {}) => call(path, { method: 'POST', body: JSON.stringify(body) });
+export const groups = {
+    list: () => call('/groups'),
+    create: (name) => post('/groups', { name }),
+    invite: (id, email) => post(`/groups/${id}/invite`, { email }),
+    uninvite: (id, email) => post(`/groups/${id}/uninvite`, { email }),
+    remove: (id, user_id) => post(`/groups/${id}/remove`, { user_id }),
+    leave: (id) => post(`/groups/${id}/leave`),
+};
 export const account = {
     me: () => call('/me'),
     addHome: (label, address) => call('/homes', { method: 'POST', body: JSON.stringify({ label, address }) }),

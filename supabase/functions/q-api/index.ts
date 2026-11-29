@@ -184,6 +184,7 @@ async function decorate(userId: string, rows: Record<string, unknown>[]) {
   });
 }
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function assertVisible(userId: string, entityId: string) {
@@ -371,7 +372,7 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
   if (req.method === 'GET' && path[0] === 'groups' && !path[1]) {
     const groups = await sql`
       select g.id, g.name, me.role,
-             (select json_agg(json_build_object('name', coalesce(m.display_name, 'someone'), 'role', gm.role, 'me', gm.user_id = ${caller.userId}) order by gm.joined_at)
+             (select json_agg(json_build_object('user_id', gm.user_id, 'name', coalesce(m.display_name, 'someone'), 'role', gm.role, 'me', gm.user_id = ${caller.userId}) order by gm.joined_at)
                 from catch.group_members gm left join catch.members m on m.user_id = gm.user_id where gm.group_id = g.id) as members,
              case when me.role = 'owner' then
                (select coalesce(json_agg(i.email order by i.created_at), '[]') from catch.group_invites i where i.group_id = g.id and i.accepted_at is null)
@@ -380,6 +381,64 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
       from catch.groups g join catch.group_members me on me.group_id = g.id and me.user_id = ${caller.userId}
       order by g.created_at`;
     return { groups };
+  }
+
+  // Managing groups. Anyone can make a group; only its owner invites or removes people.
+  // POST /groups {name}   POST /groups/:id/invite {email}   POST /groups/:id/uninvite {email}
+  // POST /groups/:id/remove {user_id}   POST /groups/:id/leave
+  if (req.method === 'POST' && path[0] === 'groups') {
+    write();
+    if (!path[1]) {
+      const name = String(body.name ?? '').trim().slice(0, 60);
+      if (!name) throw new HttpError(400, 'name is required');
+      const group = await sql.begin(async (tx) => {
+        const [g] = await tx`insert into catch.groups (name, owner_id) values (${name}, ${caller.userId}) returning id, name`;
+        await tx`insert into catch.group_members (group_id, user_id, role) values (${g.id}, ${caller.userId}, 'owner')`;
+        return g;
+      });
+      return { group };
+    }
+    if (!UUID.test(path[1])) throw new HttpError(404, 'group not found');
+    const [me] = await sql`select role from catch.group_members where group_id = ${path[1]} and user_id = ${caller.userId}`;
+    if (!me) throw new HttpError(404, 'group not found');
+    const ownerOnly = () => { if (me.role !== 'owner') throw new HttpError(403, 'only the group owner can do this'); };
+
+    if (path[2] === 'invite') {
+      ownerOnly();
+      const email = String(body.email ?? '').trim().toLowerCase();
+      if (!EMAIL.test(email)) throw new HttpError(400, 'that doesn\'t look like an email address');
+      // Already on Q: add them straight away. Otherwise they join when they first sign in with this email.
+      const [existing] = await sql`
+        select m.user_id from catch.members m join auth.users u on u.id = m.user_id where lower(u.email) = ${email}`;
+      if (existing) {
+        await sql`insert into catch.group_members (group_id, user_id) values (${path[1]}, ${existing.user_id}) on conflict do nothing`;
+        return { status: 'added' };
+      }
+      await sql`
+        insert into catch.group_invites (group_id, email, invited_by) values (${path[1]}, ${email}, ${caller.userId})
+        on conflict (group_id, email) do update set accepted_at = null`;
+      return { status: 'invited' };
+    }
+    if (path[2] === 'uninvite') {
+      ownerOnly();
+      await sql`delete from catch.group_invites where group_id = ${path[1]} and lower(email) = ${String(body.email ?? '').trim().toLowerCase()} and accepted_at is null`;
+      return { ok: true };
+    }
+    if (path[2] === 'remove' || path[2] === 'leave') {
+      const userId = path[2] === 'leave' ? caller.userId : String(body.user_id ?? '');
+      if (path[2] === 'remove') ownerOnly();
+      if (!UUID.test(userId)) throw new HttpError(400, 'user_id is required');
+      const [target] = await sql`select role from catch.group_members where group_id = ${path[1]} and user_id = ${userId}`;
+      if (!target) return { ok: true };
+      if (target.role === 'owner') throw new HttpError(400, 'the owner can\'t leave or be removed');
+      // Their shares leave with them, and their catches stop going to this group.
+      await sql.begin(async (tx) => {
+        await tx`delete from catch.group_shares where group_id = ${path[1]} and shared_by = ${userId}`;
+        await tx`delete from catch.group_members where group_id = ${path[1]} and user_id = ${userId}`;
+        await tx`update catch.members set share_group_id = null where user_id = ${userId} and share_group_id = ${path[1]}`;
+      });
+      return { ok: true };
+    }
   }
 
   // POST /items/:id/save  (a group-shared item into your own pile)
