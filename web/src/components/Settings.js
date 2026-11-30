@@ -1,6 +1,7 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useEffect, useState } from 'react';
 import { account } from '../lib/api';
+import { geocode } from '../lib/geocode';
 export function Settings() {
     const [me, setMe] = useState(null);
     const [label, setLabel] = useState('');
@@ -11,7 +12,13 @@ export function Settings() {
     async function add(e) {
         e.preventDefault();
         try {
-            const r = await account.addHome(label, address);
+            setMsg('Looking it up…');
+            const at = await geocode(address);
+            if (!at) {
+                setMsg(`Couldn't find "${address}". Try a town and state, e.g. San Rafael, CA, or a zip code.`);
+                return;
+            }
+            const r = await account.addHome(label, address, at);
             setMsg(`Added ${r.home.label}: ${r.matched}`);
             setLabel('');
             setAddress('');

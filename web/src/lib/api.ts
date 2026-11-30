@@ -35,6 +35,7 @@ export const api = {
   search: (q: string) => call<PileResponse>(`/search?q=${encodeURIComponent(q)}`),
   item: (id: string) => call<{ item: Item; sightings: Sighting[] }>(`/items/${id}`),
   setStatus: (id: string, status: Item['status']) => call(`/items/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
+  setLocation: (id: string, lat: number, lng: number) => call<{ ok: true; saved: boolean }>(`/items/${id}/location`, { method: 'POST', body: JSON.stringify({ lat, lng }) }),
   setKind: (id: string, kind: string) => call<{ kind: string }>(`/items/${id}/kind`, { method: 'POST', body: JSON.stringify({ kind }) }),
   setTags: (id: string, tags: string[]) => call<{ tags: string[] }>(`/items/${id}/tags`, { method: 'POST', body: JSON.stringify({ tags }) }),
   save: (id: string) => call(`/items/${id}/save`, { method: 'POST' }),
@@ -60,10 +61,11 @@ export type Home = { id: string; label: string; lat: number; lng: number };
 export type Me = { member: { display_name: string | null; first_name: string | null; last_name: string | null; onboarded_at: string | null; local_miles: number; road_trip_miles: number; share_group_id: string | null }; homes: Home[]; groups: { id: string; name: string; role: string }[] };
 export const account = {
   me: () => call<Me>('/me'),
-  addHome: (label: string, address: string) => call<{ home: Home; matched: string }>('/homes', { method: 'POST', body: JSON.stringify({ label, address }) }),
+  addHome: (label: string, address: string, at?: { lat: number; lng: number; matched: string } | null) =>
+    call<{ home: Home; matched: string }>('/homes', { method: 'POST', body: JSON.stringify({ label, address, ...(at ?? {}) }) }),
   removeHome: (id: string) => call(`/homes/${id}/delete`, { method: 'POST' }),
   setSharing: (group_id: string | null) => call('/me/sharing', { method: 'POST', body: JSON.stringify({ group_id }) }),
-  saveProfile: (p: { first_name: string; last_name?: string; location?: string }) =>
+  saveProfile: (p: { first_name: string; last_name?: string; location?: string; lat?: number; lng?: number }) =>
     call<{ ok: true; home: Home | null; location_found: boolean | null }>('/me/profile', { method: 'POST', body: JSON.stringify(p) }),
 };
 

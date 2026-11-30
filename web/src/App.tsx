@@ -7,6 +7,7 @@ import { FilterMenu, tagCounts } from './components/FilterMenu';
 import { ShowingLine } from './components/ShowingLine';
 import { Onboarding } from './components/Onboarding';
 import { EventCalendar } from './components/EventCalendar';
+import { locateMissing } from './lib/geocode';
 import { AddButton, Avatar, initials, SettingsButton } from './components/TopBarIcons';
 import { TABS, type TabId } from './lib/tabs';
 import { SignIn } from './components/SignIn';
@@ -77,6 +78,13 @@ export default function App() {
     }
   }, [session, view, status]);
   useEffect(() => { load(); }, [load]);
+  // Places and events without a position get one from this browser, a few at a time, so the distance filter can use them.
+  useEffect(() => {
+    if (!data) return;
+    let live = true;
+    locateMissing(data.items).then((n) => { if (n && live) load(); });
+    return () => { live = false; };
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (session) groupsApi.list().then((r) => setGroups(r.groups)).catch(() => setGroups([])); }, [session, view.kind]);
 
   const loadMe = useCallback(() => {
