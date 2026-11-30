@@ -13,7 +13,7 @@ import { Groups } from './components/Groups';
 import { Add } from './components/Add';
 import { SendToQ } from './components/SendToQ';
 import { Services } from './components/Services';
-import { Logo } from './components/Logo';
+import { Logo, LogoSpinner } from './components/Logo';
 const fromShare = new URLSearchParams(window.location.search).has('share');
 // A trip's name: the most common region in its stops' addresses (second-to-last address part).
 function tripName(items) {
@@ -60,7 +60,7 @@ export default function App() {
     const page = view.kind === 'tab' ? view.tab : 'default';
     useEffect(() => { document.body.dataset.page = page; }, [page]);
     if (session === undefined)
-        return null;
+        return _jsx("main", { className: "flex min-h-screen items-center justify-center", children: _jsx(LogoSpinner, { size: 64 }) });
     if (!session)
         return _jsx(SignIn, {});
     async function setItemStatus(id, s) {

@@ -13,7 +13,7 @@ import { Groups } from './components/Groups';
 import { Add } from './components/Add';
 import { SendToQ } from './components/SendToQ';
 import { Services } from './components/Services';
-import { Logo } from './components/Logo';
+import { Logo, LogoSpinner } from './components/Logo';
 
 type View = { kind: 'tab'; tab: TabId } | { kind: 'search'; q: string } | { kind: 'settings' } | { kind: 'add' };
 
@@ -64,7 +64,7 @@ export default function App() {
   const page = view.kind === 'tab' ? view.tab : 'default';
   useEffect(() => { document.body.dataset.page = page; }, [page]);
 
-  if (session === undefined) return null;
+  if (session === undefined) return <main className="flex min-h-screen items-center justify-center"><LogoSpinner size={64} /></main>;
   if (!session) return <SignIn />;
 
   async function setItemStatus(id: string, s: Item['status']) {
