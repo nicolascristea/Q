@@ -1,7 +1,7 @@
 import { jsx as _jsx, Fragment as _Fragment, jsxs as _jsxs } from "react/jsx-runtime";
 import { Check, Popover } from './Popover';
 const STATUSES = [
-    { id: 'to_do', label: 'to do' }, { id: 'done', label: 'done' }, { id: 'dismissed', label: 'skipped' },
+    { id: 'to_do', label: 'to do' }, { id: 'done', label: 'done' }, { id: 'dismissed', label: 'skipped or deleted' },
 ];
 const link = 'font-medium text-[var(--fg)] underline decoration-1 underline-offset-4 hover:decoration-2';
 // "Showing everything to do": "everything" opens the queue switcher, "to do" the status switcher.

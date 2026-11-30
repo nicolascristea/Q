@@ -401,12 +401,27 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
     if (!STATUSES.includes(body.status)) throw new HttpError(400, `status must be one of ${STATUSES.join(', ')}`);
     const [it] = await visibleItems(caller.userId, { id: path[1] });
     if (!it) throw new HttpError(404, 'not found');
-    // Skipping is for the person who added it; anyone can mark something done for themselves.
-    if (body.status === 'dismissed' && !it.added_by_me) throw new HttpError(403, 'only the person who added this can skip it');
+    // Status is your own: anyone can mark something done, or skip it off their own lists.
     await sql`
       insert into catch.user_items (user_id, entity_id, list_status, done_at)
       values (${caller.userId}, ${path[1]}, ${body.status}, ${body.status === 'done' ? new Date() : null})
       on conflict (user_id, entity_id) do update set list_status = excluded.list_status, done_at = excluded.done_at`;
+    return { ok: true };
+  }
+
+  // POST /items/:id/delete  — only whoever added it. Takes it off their lists and withdraws their group shares,
+  // so it leaves everyone else's lists too (unless they saved it to their own pile). Restore sets it back to To do.
+  if (req.method === 'POST' && path[0] === 'items' && path[2] === 'delete') {
+    write();
+    const [it] = await visibleItems(caller.userId, { id: path[1] });
+    if (!it) throw new HttpError(404, 'not found');
+    if (!it.added_by_me) throw new HttpError(403, 'only the person who added this can delete it; you can skip it');
+    await sql.begin(async (tx) => {
+      await tx`
+        insert into catch.user_items (user_id, entity_id, list_status, done_at, private) values (${caller.userId}, ${path[1]}, 'dismissed', null, true)
+        on conflict (user_id, entity_id) do update set list_status = 'dismissed', done_at = null, private = true`;
+      await tx`delete from catch.group_shares where entity_id = ${path[1]} and shared_by = ${caller.userId}`;
+    });
     return { ok: true };
   }
 

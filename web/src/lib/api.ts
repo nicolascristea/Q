@@ -35,6 +35,7 @@ export const api = {
   search: (q: string) => call<PileResponse>(`/search?q=${encodeURIComponent(q)}`),
   item: (id: string) => call<{ item: Item; sightings: Sighting[] }>(`/items/${id}`),
   setStatus: (id: string, status: Item['status']) => call(`/items/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
+  remove: (id: string) => call(`/items/${id}/delete`, { method: 'POST', body: '{}' }),
   setLocation: (id: string, lat: number, lng: number) => call<{ ok: true; saved: boolean }>(`/items/${id}/location`, { method: 'POST', body: JSON.stringify({ lat, lng }) }),
   setKind: (id: string, kind: string) => call<{ kind: string }>(`/items/${id}/kind`, { method: 'POST', body: JSON.stringify({ kind }) }),
   setTags: (id: string, tags: string[]) => call<{ tags: string[] }>(`/items/${id}/tags`, { method: 'POST', body: JSON.stringify({ tags }) }),
