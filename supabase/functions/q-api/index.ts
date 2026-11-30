@@ -22,6 +22,8 @@ const ORIGINS = (Deno.env.get('Q_ALLOWED_ORIGINS') ?? 'https://q.selflux.com,htt
 // Vercel preview deployments. CORS is not the security boundary here (every call needs a bearer token).
 const PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.vercel\.app$/;
 const STATUSES = ['to_do', 'done', 'dismissed'];
+// Keep in sync with catch.entities_kind_check and web/src/lib/kinds.ts.
+const KINDS = ['film', 'tv', 'track', 'album', 'artist', 'podcast', 'book', 'place', 'deal', 'website', 'app', 'tool', 'video', 'article', 'design', 'product', 'event', 'other'];
 
 type Caller = { userId: string; email: string | null; canWrite: boolean };
 
@@ -116,7 +118,7 @@ async function visibleItems(userId: string, opts: { status?: string | null; tag?
       from mine full join shared on shared.entity_id = mine.entity_id
     )
     select e.id, e.kind, e.intent, e.title, e.creator, e.year, e.url, e.links, e.address, e.lat, e.lng,
-           e.expires_at, e.price_text, e.design_library_id is not null as in_library,
+           e.expires_at, e.price_text, e.design_library_id is not null as in_library, e.imdb_id, e.openlibrary_work_id,
            vis.list_status as status, vis.tags, vis.saved, vis.private, vis.shares,
            (select count(*)::int from catch.sightings s where s.entity_id = e.id) as times_seen,
            last.captured_at as last_seen, last.image_path
@@ -325,6 +327,15 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
       values (${caller.userId}, ${path[1]}, ${body.status}, ${body.status === 'done' ? new Date() : null})
       on conflict (user_id, entity_id) do update set list_status = excluded.list_status, done_at = excluded.done_at`;
     return { ok: true };
+  }
+
+  // POST /items/:id/kind {kind}  — correct a wrong category. The category belongs to the shared item, so everyone who has it sees the change.
+  if (req.method === 'POST' && path[0] === 'items' && path[2] === 'kind') {
+    write();
+    if (!KINDS.includes(body.kind)) throw new HttpError(400, `kind must be one of ${KINDS.join(', ')}`);
+    await assertVisible(caller.userId, path[1]);
+    await sql`update catch.entities set kind = ${body.kind}, updated_at = now() where id = ${path[1]}`;
+    return { ok: true, kind: body.kind };
   }
 
   // POST /items/:id/tags {tags: string[]}

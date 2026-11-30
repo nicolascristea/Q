@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 
+const REQUEST_ACCESS_EMAIL = 'nick@selflux.com';
+
 export function SignIn() {
   const [email, setEmail] = useState('');
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
@@ -12,6 +14,10 @@ export function SignIn() {
     const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
     if (error) { setError(error.message); setState('error'); } else setState('sent');
   }
+
+  const requestAccessHref = `mailto:${REQUEST_ACCESS_EMAIL}?subject=${encodeURIComponent('Q access request')}&body=${encodeURIComponent(
+    `Hi, I'd like to join Q.${email ? `\n\nMy email: ${email}` : ''}`,
+  )}`;
 
   return (
     <main className="mx-auto flex min-h-screen max-w-[450px] flex-col justify-center px-md tablet:px-lg">
@@ -32,7 +38,11 @@ export function SignIn() {
             {state === 'sending' ? 'Sending…' : 'Send sign-in link'}
           </button>
           {state === 'error' && <p className="text-sm text-[var(--fg)]" role="alert">{error}</p>}
-          <p className="text-sm text-[var(--fg-2)]">Q is invite-only.</p>
+          <p className="mt-sm text-sm text-[var(--fg-2)]">Q is invite-only. Not a member yet?</p>
+          <a href={requestAccessHref}
+            className="flex h-10 items-center justify-center rounded-sm bg-[var(--panel)] font-medium text-[var(--fg)] shadow-inset-subtle transition-opacity duration-200 hover:opacity-90">
+            Request access
+          </a>
         </form>
       )}
     </main>

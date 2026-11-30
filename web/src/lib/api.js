@@ -17,6 +17,7 @@ export const api = {
     search: (q) => call(`/search?q=${encodeURIComponent(q)}`),
     item: (id) => call(`/items/${id}`),
     setStatus: (id, status) => call(`/items/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
+    setKind: (id, kind) => call(`/items/${id}/kind`, { method: 'POST', body: JSON.stringify({ kind }) }),
     setTags: (id, tags) => call(`/items/${id}/tags`, { method: 'POST', body: JSON.stringify({ tags }) }),
     save: (id) => call(`/items/${id}/save`, { method: 'POST' }),
     share: (id, group_id) => call(`/items/${id}/share`, { method: 'POST', body: JSON.stringify({ group_id }) }),

@@ -1,4 +1,5 @@
 import type { Item } from '../lib/api';
+import { CropImage } from './CropImage';
 
 export function meta(item: Item): string {
   const parts = [item.creator, item.year, item.price_text, item.address?.split(',').slice(-2).join(',').trim()];
@@ -16,7 +17,7 @@ export function ItemCard({ item, onOpen, onStatus }: {
     <article className="flex flex-col overflow-hidden rounded-sm bg-[var(--panel)] shadow-inset-subtle">
       <button onClick={onOpen} className="text-left" aria-label={`Open ${item.title}`}>
         {item.image_url ? (
-          <img src={item.image_url} alt="" loading="lazy" className="aspect-[4/5] w-full object-cover object-top" />
+          <CropImage src={item.image_url} className="w-full" />
         ) : (
           <div className="flex aspect-[2/1] w-full items-end bg-[var(--panel)] p-md text-[48px] leading-none font-black tracking-[-2px] text-[var(--fg-2)] opacity-40" aria-hidden="true">{item.title.slice(0, 1)}</div>
         )}

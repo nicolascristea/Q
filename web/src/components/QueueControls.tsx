@@ -33,9 +33,9 @@ export function QueueControls({ groups, sources, sort, onSources, onSort }: {
     <div className="flex flex-wrap items-center gap-sm">
       {groups.length > 0 && (
         <div ref={box} className="relative">
-          <button onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="true"
+          <button onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="true" aria-label="Queues to show"
             className="flex h-8 max-w-[260px] items-center gap-xs rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">
-            <span className="text-[var(--fg-2)]">Showing</span>
+            <span className="hidden text-[var(--fg-2)] tablet:inline">Showing</span>
             <span className="truncate font-medium">{picked}</span>
             <span aria-hidden="true">▾</span>
           </button>
