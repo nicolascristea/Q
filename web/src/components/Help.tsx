@@ -87,7 +87,7 @@ export function Help({ onSettings }: { onSettings: () => void }) {
           <li>Open Shortcuts, tap +, and name the shortcut Screenshot to Q.</li>
           <li>Add the action Take Screenshot.</li>
           <li>Add the action Send Email. Set the recipient to {addr} (<See to="email">how email works</See>), the subject to "Screenshot", and the message to the Screenshot from the step before.</li>
-          <li>Tap the arrow on Send Email and turn off Show Compose Sheet, so it sends without asking. It sends from your default Mail account, which must be the address you sign in to <QMark /> with.</li>
+          <li>Tap the arrow on Send Email. Set From to the address you sign in to <QMark /> with (mail from any other address is ignored), and turn off Show Compose Sheet so it sends without asking.</li>
           <li>To run it with a tap: Settings, Accessibility, Touch, Back Tap, Double Tap, then pick Screenshot to Q. On iPhones with an Action button you can choose it there instead.</li>
           <li>The first run asks for permission to take screenshots and send mail. Allow both.</li>
         </Steps>
