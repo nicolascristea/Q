@@ -25,6 +25,7 @@ export const VIDEO_SERVICES: { id: string; label: string; url: Builder }[] = [
   { id: 'netflix', label: 'Netflix', url: (q) => `https://www.netflix.com/search?q=${enc(q)}` },
   { id: 'prime', label: 'Prime Video', url: (q) => `https://www.amazon.com/s?k=${enc(q)}&i=instant-video` },
   { id: 'youtube', label: 'YouTube', url: (q) => `https://www.youtube.com/results?search_query=${enc(q)}` },
+  { id: 'appletv', label: 'Apple TV', url: (q, c) => `https://tv.apple.com/${c}/search?term=${enc(q)}` },
 ];
 export const MUSIC_SERVICES: { id: string; label: string; url: Builder }[] = [
   { id: 'spotify', label: 'Spotify', url: (q) => `https://open.spotify.com/search/${enc(q)}` },
