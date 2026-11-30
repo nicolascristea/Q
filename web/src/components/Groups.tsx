@@ -126,7 +126,7 @@ export function Groups() {
       {msg && <p role="status" className="text-sm">{msg}</p>}
       {tell && (
         <a className={`self-start ${quiet}`}
-          href={`mailto:${encodeURIComponent(tell.email)}?subject=${encodeURIComponent("You're invited to Q")}&body=${encodeURIComponent(`I've added you to "${tell.group}" on Q. Sign in at https://q.selflux.com with this email address (${tell.email}) and you'll get a link to log in. You can save things of your own and see what the group shares.`)}`}>
+          href={`mailto:${encodeURIComponent(tell.email)}?subject=${encodeURIComponent("You're invited to Q")}&body=${encodeURIComponent(`I've added you to "${tell.group}" on Q. Sign in at https://q.selflux.com/invite/ with this email address (${tell.email}) and you'll get a code to log in. You can save things of your own and see what the group shares.`)}`}>
           Tell {tell.email} by email
         </a>
       )}
