@@ -12,6 +12,7 @@ import { Settings } from './components/Settings';
 import { Groups } from './components/Groups';
 import { Add } from './components/Add';
 import { SendToQ } from './components/SendToQ';
+import { Services } from './components/Services';
 
 type View = { kind: 'tab'; tab: TabId } | { kind: 'search'; q: string } | { kind: 'settings' } | { kind: 'add' };
 
@@ -143,26 +144,26 @@ export default function App() {
       </nav>
 
       {(view.kind === 'tab' || view.kind === 'search') && (
-        <div className="flex flex-wrap items-center justify-between gap-sm">
-        {view.kind === 'tab' ? (
-        <div className="flex gap-sm" role="group" aria-label="Status">
-          {(['to_do', 'done', 'dismissed'] as const).map((s) => (
-            <button key={s} onClick={() => setStatus(s)} aria-pressed={status === s}
-              className={`h-8 rounded-sm px-md text-sm ${status === s ? 'bg-[var(--fg)] text-[var(--ground)]' : 'ring-1 ring-[var(--fg-2)]'}`}>
-              {s === 'to_do' ? 'To do' : s === 'done' ? 'Done' : 'Skipped'}
-            </button>
-          ))}
-        </div>
-        ) : <span />}
+        <div className="flex flex-wrap items-center gap-sm">
           <QueueControls groups={groups} sources={sources} sort={prefs.sort}
             onSources={(next) => updatePrefs({ ...prefs, sources: next })} onSort={(sort) => updatePrefs({ ...prefs, sort })} />
+          {view.kind === 'tab' && (
+            <label className="flex h-8 items-center gap-xs rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">
+              <span className="hidden text-[var(--fg-2)] tablet:inline">Status</span>
+              <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value as Item['status'])} className="bg-transparent font-medium outline-none">
+                <option value="to_do">To do</option>
+                <option value="done">Done</option>
+                <option value="dismissed">Skipped</option>
+              </select>
+            </label>
+          )}
         </div>
       )}
 
       {error && <p role="alert" className="rounded-sm bg-[var(--panel)] p-md">{error}</p>}
 
       <main className="flex flex-col gap-xl">
-        {view.kind === 'settings' && <><Groups /><Settings /><SendToQ /></>}
+        {view.kind === 'settings' && <><Groups /><Settings /><Services /><SendToQ /></>}
         {view.kind === 'add' && <Add fromShare={fromShare} />}
         {view.kind === 'search' && (
           <>

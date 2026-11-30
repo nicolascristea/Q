@@ -5,7 +5,7 @@ export type Share = { group: string; group_id: string; by: string; mine: boolean
 export type Item = {
   id: string; kind: string; intent: string | null; title: string; creator: string | null; year: number | null;
   url: string | null; links: Record<string, string>; address: string | null;
-  expires_at: string | null; price_text: string | null; in_library: boolean;
+  expires_at: string | null; price_text: string | null; in_library: boolean; imdb_id?: string | null; openlibrary_work_id?: string | null;
   status: 'to_do' | 'done' | 'dismissed'; tags: string[]; saved: boolean; private: boolean; shares: Share[] | null;
   times_seen: number; last_seen: string | null; image_url: string | null;
   tab: TabId; travel?: 'road_trip' | 'far_away'; miles?: number | null;
@@ -35,6 +35,7 @@ export const api = {
   search: (q: string) => call<PileResponse>(`/search?q=${encodeURIComponent(q)}`),
   item: (id: string) => call<{ item: Item; sightings: Sighting[] }>(`/items/${id}`),
   setStatus: (id: string, status: Item['status']) => call(`/items/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
+  setKind: (id: string, kind: string) => call<{ kind: string }>(`/items/${id}/kind`, { method: 'POST', body: JSON.stringify({ kind }) }),
   setTags: (id: string, tags: string[]) => call<{ tags: string[] }>(`/items/${id}/tags`, { method: 'POST', body: JSON.stringify({ tags }) }),
   save: (id: string) => call(`/items/${id}/save`, { method: 'POST' }),
   share: (id: string, group_id: string) => call(`/items/${id}/share`, { method: 'POST', body: JSON.stringify({ group_id }) }),

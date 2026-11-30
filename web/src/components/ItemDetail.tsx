@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, groups as groupsApi, type Group, type Item, type Sighting } from '../lib/api';
 import { meta } from './ItemCard';
+import { CropImage } from './CropImage';
+import { KINDS } from '../lib/kinds';
+import { MediaLinks } from './MediaLinks';
 
 export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const [data, setData] = useState<{ item: Item; sightings: Sighting[] } | null>(null);
@@ -41,6 +44,12 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                   {s === 'to_do' ? 'To do' : s === 'done' ? 'Done' : 'Skipped'}
                 </button>
               ))}
+              <label className="flex h-9 items-center gap-xs rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">
+                <span className="text-[var(--fg-2)]">Category</span>
+                <select value={item.kind} onChange={(e) => act(() => api.setKind(item.id, e.target.value))} className="bg-transparent font-medium outline-none">
+                  {KINDS.map((k) => <option key={k.id} value={k.id}>{k.label} · {k.tab}</option>)}
+                </select>
+              </label>
               {!item.saved && <button onClick={() => act(() => api.save(item.id))} className="h-9 rounded-sm px-md text-sm ring-1 ring-[var(--label)]">Save to my pile</button>}
               {groups.map((g) => {
                 const mine = item.shares?.some((s) => s.group_id === g.id && s.mine);
@@ -58,6 +67,7 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                 </button>
               )}
             </div>
+            <MediaLinks item={item} />
             {links.length > 0 && (
               <ul className="flex flex-wrap gap-md">
                 {links.map(([k, v]) => <li key={k}><a href={v} target="_blank" rel="noreferrer" className="text-[var(--label)] underline underline-offset-4">{k}</a></li>)}
@@ -89,7 +99,7 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
               <ul className="grid grid-cols-1 gap-md tablet:grid-cols-2">
                 {data!.sightings.map((s) => (
                   <li key={s.id} className="flex gap-md rounded-sm bg-[var(--panel)] p-md shadow-inset-subtle">
-                    {s.image_url && <a href={s.image_url} target="_blank" rel="noreferrer" className="shrink-0"><img src={s.image_url} alt="Screenshot" className="h-32 w-24 rounded-xs object-cover object-top" /></a>}
+                    {s.image_url && <a href={s.image_url} target="_blank" rel="noreferrer" className="shrink-0"><CropImage src={s.image_url} alt="Screenshot" className="h-24 w-24 rounded-xs" /></a>}
                     <div className="flex min-w-0 flex-col gap-xs text-sm">
                       <span className="text-[var(--fg-2)]">{new Date(s.captured_at).toLocaleDateString()}{s.ig_handle ? ` · @${s.ig_handle}` : ''}</span>
                       {s.evidence && <p className="leading-5">{s.evidence}</p>}

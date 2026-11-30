@@ -13,6 +13,7 @@ export function Groups() {
   const [newName, setNewName] = useState('');
   const [emails, setEmails] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [tell, setTell] = useState<{ email: string; group: string } | null>(null);
 
   const load = () => groupsApi.list().then((r) => setList(r.groups)).catch((e) => setMsg(e.message));
   useEffect(() => { load(); }, []);
@@ -20,6 +21,7 @@ export function Groups() {
 
   async function run(fn: () => Promise<unknown>, done?: string) {
     setMsg('');
+    setTell(null);
     try { await fn(); if (done) setMsg(done); await load(); } catch (e) { setMsg((e as Error).message); }
     setConfirming(null);
   }
@@ -35,7 +37,7 @@ export function Groups() {
     <section className="flex max-w-[450px] flex-col gap-lg">
       <h2 className="text-[32px] font-light tracking-[-1px] tablet:text-[38px]">Groups</h2>
       <p className="text-[var(--fg-2)]">
-        Anything shared with a group shows in everyone's pile, marked with who shared it. Open an item to share it or make it private.
+        Anything shared with a group shows in everyone's pile, marked with who shared it. Open an item to share it or make it private. To bring someone onto Q, make a group and invite their email: they get their own pile and see what the group shares.
       </p>
 
       {list && list.length > 0 && sharing !== undefined && (
@@ -90,9 +92,8 @@ export function Groups() {
                 run(async () => {
                   const r = await groupsApi.invite(g.id, email);
                   setEmails({ ...emails, [g.id]: '' });
-                  setMsg(r.status === 'added'
-                    ? `${email} is already on Q, so they're in ${g.name} now.`
-                    : `Invited ${email}. Q doesn't email them: tell them to sign in at q.selflux.com with that address.`);
+                  if (r.status === 'added') setMsg(`${email} is already on Q, so they're in ${g.name} now.`);
+                  else { setMsg(`Invited ${email}. They can sign in at q.selflux.com with that address.`); setTell({ email, group: g.name }); }
                 });
               }}>
                 <label htmlFor={`invite-${g.id}`} className={label}>Invite by email</label>
@@ -123,6 +124,12 @@ export function Groups() {
         </div>
       </form>
       {msg && <p role="status" className="text-sm">{msg}</p>}
+      {tell && (
+        <a className={`self-start ${quiet}`}
+          href={`mailto:${encodeURIComponent(tell.email)}?subject=${encodeURIComponent("You're invited to Q")}&body=${encodeURIComponent(`I've added you to "${tell.group}" on Q. Sign in at https://q.selflux.com with this email address (${tell.email}) and you'll get a link to log in. You can save things of your own and see what the group shares.`)}`}>
+          Tell {tell.email} by email
+        </a>
+      )}
     </section>
   );
 }
