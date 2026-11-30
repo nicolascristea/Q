@@ -26,3 +26,17 @@ export function LogoSpinner({ size = 48, label = 'Loading', className = '' }: { 
     </svg>
   );
 }
+
+// The Q as a letter in running text: the mark at cap height with the logo's long stroke dropping below the baseline,
+// so "Add to Q" and "Send to Q" match the logo instead of the font's short-tailed Q. Match `weight` to the text around it.
+const QM_STROKE = { light: 7, regular: 10, medium: 13 } as const;
+export function QMark({ weight = 'regular', className = '' }: { weight?: keyof typeof QM_STROKE; className?: string }) {
+  const w = QM_STROKE[weight];
+  return (
+    <svg role="img" aria-label="Q" viewBox="0 0 100 150" className={`inline-block h-[1.06em] w-[0.71em] align-[-0.35em] ${className}`}
+      fill="none" stroke="currentColor" strokeWidth={w}>
+      <circle cx="50" cy="50" r={50 - w / 2} />
+      <line x1="50" y1={100 - w * 2} x2="50" y2={150 - w / 2} />
+    </svg>
+  );
+}

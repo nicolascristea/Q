@@ -1,3 +1,4 @@
+import { QMark } from './Logo';
 import { useEffect, useRef, useState } from 'react';
 import { inputs, type Capture } from '../lib/api';
 
@@ -79,8 +80,8 @@ export function Add({ fromShare }: { fromShare: boolean }) {
   return (
     <section className="flex max-w-[600px] flex-col gap-xl">
       <form onSubmit={send} className="flex flex-col gap-md">
-        <h2 className="text-[32px] font-light tracking-[-1px] tablet:text-[38px]">Add to Q</h2>
-        <p className="text-[var(--fg-2)]">Screenshots of posts, or a link to a film, book, place or anything else. For Instagram, send a screenshot: Q can't open Instagram links without signing in.</p>
+        <h2 className="text-[32px] font-light tracking-[-1px] tablet:text-[38px]">Add to <QMark weight="light" /></h2>
+        <p className="text-[var(--fg-2)]">Screenshots of posts, or a link to a film, book, place or anything else. For Instagram, send a screenshot: <QMark /> can't open Instagram links without signing in.</p>
 
         <label htmlFor="add-files" className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">Screenshots</label>
         <input id="add-files" ref={picker} type="file" accept="image/*" multiple
@@ -95,7 +96,7 @@ export function Add({ fromShare }: { fromShare: boolean }) {
         )}
 
         <label htmlFor="add-link" className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">Link</label>
-        <input id="add-link" value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" placeholder="https://www.instagram.com/p/…"
+        <input id="add-link" value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" placeholder="https://letterboxd.com/film/…"
           className="h-10 rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]" />
 
         <label htmlFor="add-note" className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">Note (optional)</label>
@@ -103,7 +104,7 @@ export function Add({ fromShare }: { fromShare: boolean }) {
           className="h-10 rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]" />
 
         <button disabled={busy} className="h-10 rounded-sm bg-[var(--fg)] font-medium text-[var(--ground)] disabled:opacity-60">
-          {busy ? 'Sending…' : files.length > 1 ? `Send ${files.length} screenshots` : 'Send to Q'}
+          {busy ? 'Sending…' : files.length > 1 ? `Send ${files.length} screenshots` : <>Send to <QMark weight="medium" /></>}
         </button>
         {left !== null && <p className="text-sm text-[var(--fg-2)]">You can send {left} more today.</p>}
         {msg && <p role="status">{msg}</p>}
