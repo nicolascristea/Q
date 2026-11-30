@@ -39,10 +39,10 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
         {item && (
           <>
             <div className="flex flex-wrap gap-sm">
-              {(['to_do', 'done', 'dismissed'] as const).filter((s) => s !== 'dismissed' || item.added_by_me || item.status === 'dismissed').map((s) => (
+              {(['to_do', 'done'] as const).map((s) => (
                 <button key={s} onClick={() => act(() => api.setStatus(item.id, s))} aria-pressed={item.status === s}
                   className={`h-9 rounded-sm px-md text-sm ${item.status === s ? 'bg-[var(--fg)] text-[var(--ground)]' : 'ring-1 ring-[var(--fg-2)]'}`}>
-                  {s === 'to_do' ? 'To do' : s === 'done' ? 'Done' : 'Skipped'}
+                  {s === 'to_do' ? 'To do' : 'Done'}
                 </button>
               ))}
               <label className="flex h-9 items-center gap-xs rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">
@@ -67,6 +67,13 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                   {item.in_library ? 'In Design Library' : 'Send to Design Library'}
                 </button>
               )}
+              {/* Delete takes it off your lists (status 'dismissed'); it stays restorable from Showing deleted. */}
+              {item.status === 'dismissed'
+                ? <button onClick={() => act(() => api.setStatus(item.id, 'to_do'))} className="h-9 rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">Restore</button>
+                : item.added_by_me && (
+                  <button onClick={() => act(async () => { await api.setStatus(item.id, 'dismissed'); dialog.current?.close(); })}
+                    className="h-9 rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">Delete</button>
+                )}
             </div>
             <MediaLinks item={item} />
             {links.length > 0 && (
