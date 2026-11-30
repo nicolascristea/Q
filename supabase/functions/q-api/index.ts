@@ -172,6 +172,14 @@ function geocodeQueries(address: string): string[] {
 }
 
 type Hit = { lat: number; lng: number; by: string } | null;
+
+// The web app geocodes in the browser (OpenStreetMap's geocoders turn away requests from Supabase's servers)
+// and sends the result; take it only if it's a real coordinate.
+function sentPoint(body: Record<string, unknown>): { lat: number; lng: number } | null {
+  const lat = Number(body.lat), lng = Number(body.lng);
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && body.lat != null && body.lng != null
+    ? { lat, lng } : null;
+}
 async function lookup(q: string): Promise<{ hit: Hit; failed: boolean }> {
   let failed = false;
   const n = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q, format: 'json', limit: '1' })}`,
@@ -327,8 +335,9 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
       where user_id = ${caller.userId}`;
     let home = null;
     if (location) {
-      let hit: Hit = null;
-      for (const q of geocodeQueries(location)) { hit = (await lookup(q)).hit; if (hit) break; }
+      const sent = sentPoint(body);
+      let hit: Hit = sent ? { ...sent, by: 'browser' } : null;
+      if (!hit) for (const q of geocodeQueries(location)) { hit = (await lookup(q)).hit; if (hit) break; }
       if (hit) {
         [home] = await sql`
           insert into catch.homes (user_id, label, lat, lng) values (${caller.userId}, ${location.split(',')[0].trim()}, ${hit.lat}, ${hit.lng})
@@ -399,6 +408,18 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
       values (${caller.userId}, ${path[1]}, ${body.status}, ${body.status === 'done' ? new Date() : null})
       on conflict (user_id, entity_id) do update set list_status = excluded.list_status, done_at = excluded.done_at`;
     return { ok: true };
+  }
+
+  // POST /items/:id/location {lat, lng}  — a position the app found for an item's address, kept only if it has none yet.
+  if (req.method === 'POST' && path[0] === 'items' && path[2] === 'location') {
+    write();
+    const point = sentPoint(body);
+    if (!point) throw new HttpError(400, 'lat and lng are required');
+    await assertVisible(caller.userId, path[1]);
+    const rows = await sql`
+      update catch.entities set lat = ${point.lat}, lng = ${point.lng}, geocoded_by = 'browser', geocoded_at = now()
+      where id = ${path[1]} and lat is null and address is not null returning id`;
+    return { ok: true, saved: rows.length > 0 };
   }
 
   // POST /items/:id/kind {kind}  — correct a wrong category. The category belongs to the shared item, so everyone who has it sees the change.
@@ -532,20 +553,19 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
     return { ok: true };
   }
 
-  // POST /homes {label, address}  — geocoded with Nominatim
+  // POST /homes {label, address, lat?, lng?, matched?}  — the app sends coordinates; otherwise we try geocoding here
   if (req.method === 'POST' && path[0] === 'homes' && !path[1]) {
     write();
     const label = String(body.label ?? '').trim().slice(0, 60);
     const address = String(body.address ?? '').trim();
     if (!label || !address) throw new HttpError(400, 'label and address are required');
-    const u = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q: address, format: 'json', limit: '1' })}`;
-    const res = await fetch(u, { headers: { 'user-agent': 'q-catch/0.1 (q.selflux.com)' } });
-    const hit = res.ok ? (await res.json())[0] : null;
-    if (!hit) throw new HttpError(422, `couldn't find "${address}"`);
+    let point = sentPoint(body);
+    if (!point) for (const q of geocodeQueries(address)) { point = (await lookup(q)).hit; if (point) break; }
+    if (!point) throw new HttpError(422, `couldn't find "${address}"`);
     const [home] = await sql`
-      insert into catch.homes (user_id, label, lat, lng) values (${caller.userId}, ${label}, ${Number(hit.lat)}, ${Number(hit.lon)})
+      insert into catch.homes (user_id, label, lat, lng) values (${caller.userId}, ${label}, ${point.lat}, ${point.lng})
       returning id, label, lat, lng`;
-    return { home, matched: hit.display_name };
+    return { home, matched: typeof body.matched === 'string' ? body.matched.slice(0, 200) : address };
   }
 
   // POST /homes/:id/delete

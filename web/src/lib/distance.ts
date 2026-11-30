@@ -13,10 +13,12 @@ export function miles(a: Point, b: Point): number {
 
 // Miles from the chosen origin to the item, or null when either end has no known position.
 export function distanceTo(item: Item, origin: Origin, homes: Home[], here: Point | null): number | null {
-  if (origin === 'nearest') return item.miles ?? null;
   if (item.lat == null || item.lng == null) return null;
+  const at = { lat: item.lat, lng: item.lng };
+  // Nearest home, worked out here so it covers every kind with a position (events too), not just places.
+  if (origin === 'nearest') return homes.length ? Math.min(...homes.map((h) => miles(h, at))) : null;
   const from = origin === 'here' ? here : homes.find((h) => h.id === origin.home) ?? null;
-  return from ? miles(from, { lat: item.lat, lng: item.lng }) : null;
+  return from ? miles(from, at) : null;
 }
 
 export type DistancePrefs = { origin: Origin; radius: number | null };

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { account } from '../lib/api';
+import { geocode } from '../lib/geocode';
 import { Logo } from './Logo';
 
 const field = 'h-11 w-full rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]';
@@ -17,7 +18,8 @@ export function Onboarding({ initial, onDone }: { initial: { first: string; last
     if (!first.trim()) return;
     setBusy(true); setMsg('');
     try {
-      const r = await account.saveProfile({ first_name: first, last_name: last, location });
+      const at = location.trim() ? await geocode(location) : null;
+      const r = await account.saveProfile({ first_name: first, last_name: last, location, ...(at ? { lat: at.lat, lng: at.lng } : {}) });
       if (r.location_found === false) {
         setMsg(`Couldn't find "${location}". You can add it later in Settings.`);
         setTimeout(onDone, 2500);

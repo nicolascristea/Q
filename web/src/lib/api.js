@@ -17,6 +17,7 @@ export const api = {
     search: (q) => call(`/search?q=${encodeURIComponent(q)}`),
     item: (id) => call(`/items/${id}`),
     setStatus: (id, status) => call(`/items/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
+    setLocation: (id, lat, lng) => call(`/items/${id}/location`, { method: 'POST', body: JSON.stringify({ lat, lng }) }),
     setKind: (id, kind) => call(`/items/${id}/kind`, { method: 'POST', body: JSON.stringify({ kind }) }),
     setTags: (id, tags) => call(`/items/${id}/tags`, { method: 'POST', body: JSON.stringify({ tags }) }),
     save: (id) => call(`/items/${id}/save`, { method: 'POST' }),
@@ -34,7 +35,7 @@ export const groups = {
 };
 export const account = {
     me: () => call('/me'),
-    addHome: (label, address) => call('/homes', { method: 'POST', body: JSON.stringify({ label, address }) }),
+    addHome: (label, address, at) => call('/homes', { method: 'POST', body: JSON.stringify({ label, address, ...(at ?? {}) }) }),
     removeHome: (id) => call(`/homes/${id}/delete`, { method: 'POST' }),
     setSharing: (group_id) => call('/me/sharing', { method: 'POST', body: JSON.stringify({ group_id }) }),
     saveProfile: (p) => call('/me/profile', { method: 'POST', body: JSON.stringify(p) }),

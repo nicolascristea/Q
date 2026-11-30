@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, groups as groupsApi, type Group, type Item, type Sighting } from '../lib/api';
-import { meta } from './ItemCard';
+import { meta, WhenBadge } from './ItemCard';
 import { CropImage } from './CropImage';
 import { KINDS } from '../lib/kinds';
 import { MediaLinks } from './MediaLinks';
@@ -31,6 +31,7 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
             {item && <span className="text-xs tracking-[0.1em] uppercase text-[var(--label)]">{item.kind}{item.intent ? ` · ${item.intent}` : ''}{item.travel ? ` · ${item.travel === 'road_trip' ? 'road trip' : 'far away'}` : ''}</span>}
             <h2 className="text-[32px] leading-tight font-light tracking-[-1px] tablet:text-[38px]">{item?.title ?? 'Loading…'}</h2>
             {item && meta(item) && <p className="mt-xs text-[var(--fg-2)]">{meta(item)}</p>}
+            {item?.kind === 'event' && <div className="mt-xs flex"><WhenBadge item={item} /></div>}
           </div>
           <button onClick={() => dialog.current?.close()} className="h-9 rounded-sm px-md ring-1 ring-[var(--fg-2)]" aria-label="Close">Close</button>
         </div>

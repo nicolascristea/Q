@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { account, type Me } from '../lib/api';
+import { geocode } from '../lib/geocode';
 
 export function Settings() {
   const [me, setMe] = useState<Me | null>(null);
@@ -12,7 +13,10 @@ export function Settings() {
   async function add(e: React.FormEvent) {
     e.preventDefault();
     try {
-      const r = await account.addHome(label, address);
+      setMsg('Looking it up…');
+      const at = await geocode(address);
+      if (!at) { setMsg(`Couldn't find "${address}". Try a town and state, e.g. San Rafael, CA, or a zip code.`); return; }
+      const r = await account.addHome(label, address, at);
       setMsg(`Added ${r.home.label}: ${r.matched}`); setLabel(''); setAddress(''); load();
     } catch (err) { setMsg((err as Error).message); }
   }
