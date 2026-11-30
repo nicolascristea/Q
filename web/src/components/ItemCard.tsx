@@ -7,8 +7,8 @@ export function meta(item: Item): string {
   return parts.filter(Boolean).join(' · ');
 }
 
-export function ItemCard({ item, onOpen, onStatus }: {
-  item: Item; onOpen: () => void; onStatus: (s: Item['status']) => void;
+export function ItemCard({ item, onOpen, onStatus, onTag }: {
+  item: Item; onOpen: () => void; onTag: (tag: string) => void; onStatus: (s: Item['status']) => void;
 }) {
   // Show who else shared it; on your own shared items, just say where it went.
   const shared = item.shares?.find((s) => !s.mine);
@@ -27,13 +27,15 @@ export function ItemCard({ item, onOpen, onStatus }: {
           {meta(item) && <p className="text-sm leading-4 text-[var(--fg-2)]">{meta(item)}</p>}
           {shared && <p className="text-sm text-[var(--fg-2)]">Shared by {shared.by} in {shared.group}</p>}
           {mineIn && <p className="text-sm text-[var(--fg-2)]">Shared with {mineIn.group}</p>}
-          {item.tags.length > 0 && (
-            <ul className="mt-xs flex flex-wrap gap-xs">
-              {item.tags.map((t) => <li key={t} className="rounded-sm bg-[var(--panel)] px-sm py-[2px] text-xs">{t}</li>)}
-            </ul>
-          )}
         </div>
       </button>
+      {item.tags.length > 0 && (
+        <ul className="flex flex-wrap gap-xs px-md pb-md">
+          {item.tags.map((t) => (
+            <li key={t}><button onClick={() => onTag(t)} className="rounded-sm bg-[var(--panel)] px-sm py-[2px] text-xs ring-1 ring-[var(--fg-2)] hover:bg-[var(--fg)] hover:text-[var(--ground)]">{t}</button></li>
+          ))}
+        </ul>
+      )}
       <div className="mt-auto flex gap-sm px-md pb-md">
         {item.status === 'to_do' ? (
           <>
