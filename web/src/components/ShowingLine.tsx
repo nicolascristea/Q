@@ -54,7 +54,7 @@ export function ShowingLine({ groups, sources, onSources, status, onStatus, coun
           )}
         </Popover>
       ) : <span className="font-medium text-[var(--fg)]">Me</span>}
-      <span className="ml-sm">· {count}</span>
+      <span className="ml-xs whitespace-nowrap">· {count}</span>
     </div>
   );
 }
