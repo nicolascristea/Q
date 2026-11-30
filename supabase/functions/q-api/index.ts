@@ -159,8 +159,36 @@ async function signImages(paths: (string | null)[]): Promise<Map<string, string>
   return out;
 }
 
-// Free geocoding with OpenStreetMap Nominatim (max 1 request a second, per its usage policy).
-// Runs in the background after a response, a few places at a time, so places gain coordinates as the pile is used.
+// Free geocoding from OpenStreetMap: Nominatim first (max 1 request a second, per its usage policy), then Photon.
+// Runs in the background after a response, a few places and events at a time, so they gain coordinates as the pile is used.
+// Only a clean "nothing found" from both is recorded as a miss (retried after 30 days); a blocked or failed request retries next day.
+function geocodeQueries(address: string): string[] {
+  // Drop asides like "(Inner Richmond)" and words like "near", then fall back one level (street → town), no further.
+  const parts = address.replace(/\([^)]*\)/g, ' ').split(',')
+    .map((p) => p.replace(/^\s*(near|outside|off)\s+/i, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const out = [parts.join(', ')];
+  if (parts.length > 2) out.push(parts.slice(1).join(', '));
+  return [...new Set(out)];
+}
+
+type Hit = { lat: number; lng: number; by: string } | null;
+async function lookup(q: string): Promise<{ hit: Hit; failed: boolean }> {
+  let failed = false;
+  const n = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q, format: 'json', limit: '1' })}`,
+    { headers: { 'user-agent': 'q-catch/0.1 (q.selflux.com)' } }).catch(() => null);
+  if (n?.ok) {
+    const h = (await n.json())[0];
+    if (h) return { hit: { lat: Number(h.lat), lng: Number(h.lon), by: 'nominatim' }, failed: false };
+  } else failed = true;
+  const p = await fetch(`https://photon.komoot.io/api/?${new URLSearchParams({ q, limit: '1' })}`).catch(() => null);
+  if (p?.ok) {
+    const c = (await p.json()).features?.[0]?.geometry?.coordinates;
+    if (c) return { hit: { lat: Number(c[1]), lng: Number(c[0]), by: 'photon' }, failed: false };
+    return { hit: null, failed };
+  }
+  return { hit: null, failed: true };
+}
+
 let geocoding = false;
 async function geocodeMissing(limit = 5) {
   if (geocoding) return;
@@ -168,17 +196,24 @@ async function geocodeMissing(limit = 5) {
   try {
     const rows = await sql`
       select id, address from catch.entities
-      where kind = 'place' and lat is null and address is not null and (geocoded_at is null or geocoded_at < now() - interval '7 days')
+      where kind in ('place', 'event') and lat is null and address is not null
+        and (geocoded_at is null
+          or (geocoded_by = 'error' and geocoded_at < now() - interval '1 day')
+          or geocoded_at < now() - interval '30 days')
+      order by geocoded_at nulls first
       limit ${limit}`;
     for (const r of rows) {
-      const u = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q: r.address, format: 'json', limit: '1' })}`;
-      const res = await fetch(u, { headers: { 'user-agent': 'q-catch/0.1 (q.selflux.com)' } }).catch(() => null);
-      const hit = res?.ok ? (await res.json())[0] : null;
+      let hit: Hit = null, failed = false;
+      for (const q of geocodeQueries(r.address)) {
+        const res = await lookup(q);
+        failed ||= res.failed;
+        await new Promise((ok) => setTimeout(ok, 1100));
+        if (res.hit) { hit = res.hit; break; }
+      }
       await sql`
-        update catch.entities set lat = ${hit ? Number(hit.lat) : null}, lng = ${hit ? Number(hit.lon) : null},
-          geocoded_by = ${hit ? 'nominatim' : 'nominatim:none'}, geocoded_at = now()
+        update catch.entities set lat = ${hit?.lat ?? null}, lng = ${hit?.lng ?? null},
+          geocoded_by = ${hit ? hit.by : failed ? 'error' : 'none'}, geocoded_at = now()
         where id = ${r.id}`;
-      await new Promise((ok) => setTimeout(ok, 1100));
     }
   } finally {
     geocoding = false;
