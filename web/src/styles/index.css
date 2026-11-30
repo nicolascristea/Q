@@ -80,8 +80,3 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 :focus-visible { outline: 2px solid var(--label); outline-offset: 2px; }
-
-/* LogoSpinner: the stroke of the Q travels around the ring. */
-.q-orbit { transform-origin: 50px 50px; animation: q-orbit 1.6s cubic-bezier(0.6, 0, 0.4, 1) infinite; }
-@keyframes q-orbit { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .q-orbit { animation-duration: 6s; } }
