@@ -307,10 +307,35 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
 
   // GET /me
   if (req.method === 'GET' && path[0] === 'me') {
-    const [m] = await sql`select user_id, display_name, local_miles, road_trip_miles, share_group_id from catch.members where user_id = ${caller.userId}`;
+    const [m] = await sql`select user_id, display_name, first_name, last_name, onboarded_at, local_miles, road_trip_miles, share_group_id from catch.members where user_id = ${caller.userId}`;
     const { homes } = await homesAndRanges(caller.userId);
     const groups = await sql`select g.id, g.name, gm.role from catch.groups g join catch.group_members gm on gm.group_id = g.id where gm.user_id = ${caller.userId}`;
     return { member: m, homes, groups, tabs: TABS };
+  }
+
+  // POST /me/profile {first_name, last_name?, location?}  — the first-run step, and later edits.
+  // A location becomes a home (geocoded the same way as places); a miss is reported, not fatal.
+  if (req.method === 'POST' && path[0] === 'me' && path[1] === 'profile') {
+    write();
+    const first = String(body.first_name ?? '').trim().slice(0, 40);
+    const last = String(body.last_name ?? '').trim().slice(0, 40) || null;
+    const location = String(body.location ?? '').trim().slice(0, 120);
+    if (!first) throw new HttpError(400, 'first name is required');
+    await sql`
+      update catch.members set first_name = ${first}, last_name = ${last}, display_name = ${first},
+        onboarded_at = coalesce(onboarded_at, now())
+      where user_id = ${caller.userId}`;
+    let home = null;
+    if (location) {
+      let hit: Hit = null;
+      for (const q of geocodeQueries(location)) { hit = (await lookup(q)).hit; if (hit) break; }
+      if (hit) {
+        [home] = await sql`
+          insert into catch.homes (user_id, label, lat, lng) values (${caller.userId}, ${location.split(',')[0].trim()}, ${hit.lat}, ${hit.lng})
+          returning id, label, lat, lng`;
+      }
+    }
+    return { ok: true, home, location_found: location ? home !== null : null };
   }
 
   // POST /me/sharing {group_id | null}  — the group your new catches are shared with automatically

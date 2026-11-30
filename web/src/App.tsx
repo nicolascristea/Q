@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
-import { api, account, groups as groupsApi, type Home, type Item, type PileResponse } from './lib/api';
+import { api, account, groups as groupsApi, type Home, type Me, type Item, type PileResponse } from './lib/api';
 import { facetLabel, facets, inSources, SORTS, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
 import { FilterMenu, tagCounts } from './components/FilterMenu';
 import { ShowingLine } from './components/ShowingLine';
+import { Onboarding } from './components/Onboarding';
+import { AddButton, Avatar, initials, SettingsButton } from './components/TopBarIcons';
 import { TABS, type TabId } from './lib/tabs';
 import { SignIn } from './components/SignIn';
 import { ItemCard } from './components/ItemCard';
@@ -43,6 +45,7 @@ export default function App() {
   const [open, setOpen] = useState<string | null>(null);
   const [pickedTags, setPickedTags] = useState<string[]>([]);
   const [homes, setHomes] = useState<Home[]>([]);
+  const [me, setMe] = useState<Me | null>(null);
   const [here, setHere] = useState<Point | null>(null);
   const [distance, setDistance] = useState(loadDistance);
   const updateDistance = (d: DistancePrefs) => { setDistance(d); saveDistance(d); };
@@ -70,7 +73,10 @@ export default function App() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (session) groupsApi.list().then((r) => setGroups(r.groups)).catch(() => setGroups([])); }, [session, view.kind]);
 
-  useEffect(() => { if (session) account.me().then((m) => setHomes(m.homes)).catch(() => setHomes([])); }, [session, view.kind]);
+  const loadMe = useCallback(() => {
+    if (session) account.me().then((m) => { setMe(m); setHomes(m.homes); }).catch(() => setHomes([]));
+  }, [session]);
+  useEffect(() => { loadMe(); }, [loadMe, view.kind]);
 
   // A tag filter belongs to one list; clear it when you move to another tab or search.
   const viewKey = view.kind === 'tab' ? view.tab : view.kind === 'search' ? `q:${view.q}` : view.kind;
@@ -81,6 +87,12 @@ export default function App() {
 
   if (session === undefined) return <main className="flex min-h-screen items-center justify-center"><LogoSpinner size={64} /></main>;
   if (!session) return <SignIn />;
+  // First run. (An older API that doesn't send onboarded_at never triggers it.)
+  if (me && me.member.onboarded_at === null) {
+    return <Onboarding initial={{ first: me.member.first_name ?? '', last: me.member.last_name ?? '' }} onDone={loadMe} />;
+  }
+  const email = session.user.email ?? '';
+  const fullName = [me?.member.first_name, me?.member.last_name].filter(Boolean).join(' ') || me?.member.display_name || email;
 
   // Tapping a tag on a card adds it to the filter (or takes it off).
   const flipTag = (t: string) => setPickedTags((p) => (p.includes(t) ? p.filter((x) => x !== t) : [...p, t]));
@@ -157,10 +169,12 @@ export default function App() {
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search titles, places, tags, captions" aria-label="Search"
             className="h-10 w-full rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]" />
         </form>
-        <button onClick={() => setView({ kind: 'add' })} aria-current={view.kind === 'add' ? 'page' : undefined}
-          className="ml-auto h-8 rounded-sm bg-[var(--fg)] px-md text-sm font-medium text-[var(--ground)] tablet:ml-0">Add</button>
-        <button onClick={() => setView({ kind: 'settings' })} className="text-sm text-[var(--fg-2)] underline underline-offset-4">Settings</button>
-        <button onClick={() => supabase.auth.signOut()} className="text-sm text-[var(--fg-2)] underline underline-offset-4">Sign out</button>
+        <div className="ml-auto flex items-center gap-xs tablet:ml-0">
+          <AddButton onClick={() => setView({ kind: 'add' })} current={view.kind === 'add'} />
+          <SettingsButton onClick={() => setView({ kind: 'settings' })} current={view.kind === 'settings'} />
+          <span className="ml-xs"><Avatar text={initials(me?.member.first_name, me?.member.last_name, me?.member.display_name || email)}
+            name={fullName} email={email} onSettings={() => setView({ kind: 'settings' })} onSignOut={() => supabase.auth.signOut()} /></span>
+        </div>
       </header>
 
       <nav aria-label="Tabs" className="-mx-md overflow-x-auto px-md">
