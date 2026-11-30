@@ -14,6 +14,7 @@ import { Add } from './components/Add';
 import { SendToQ } from './components/SendToQ';
 import { Services } from './components/Services';
 import { Logo, LogoSpinner } from './components/Logo';
+import { TagChips } from './components/TagChips';
 
 type View = { kind: 'tab'; tab: TabId } | { kind: 'search'; q: string } | { kind: 'settings' } | { kind: 'add' };
 
@@ -38,6 +39,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const [tag, setTag] = useState<string | null>(null);
   const [prefs, setPrefs] = useState(loadPrefs);
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
   const updatePrefs = (p: { sources: Sources; sort: Sort }) => { setPrefs(p); savePrefs(p); };
@@ -61,6 +63,10 @@ export default function App() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (session) groupsApi.list().then((r) => setGroups(r.groups)).catch(() => setGroups([])); }, [session, view.kind]);
 
+  // A tag filter belongs to one list; clear it when you move to another tab or search.
+  const viewKey = view.kind === 'tab' ? view.tab : view.kind === 'search' ? `q:${view.q}` : view.kind;
+  useEffect(() => { setTag(null); }, [viewKey]);
+
   const page = view.kind === 'tab' ? view.tab : 'default';
   useEffect(() => { document.body.dataset.page = page; }, [page]);
 
@@ -71,7 +77,7 @@ export default function App() {
     await api.setStatus(id, s).catch((e) => setError(e.message));
     load();
   }
-  const card = (i: Item) => <ItemCard key={i.id} item={i} onOpen={() => setOpen(i.id)} onStatus={(s) => setItemStatus(i.id, s)} />;
+  const card = (i: Item) => <ItemCard key={i.id} item={i} onOpen={() => setOpen(i.id)} onTag={setTag} onStatus={(s) => setItemStatus(i.id, s)} />;
   const grid = (items: Item[]) => (
     <div className="grid grid-cols-1 gap-md min-[400px]:grid-cols-2 tablet:grid-cols-3 desktop:grid-cols-4">{items.map(card)}</div>
   );
@@ -112,7 +118,10 @@ export default function App() {
 
   // Drop selections for groups you're no longer in, then filter and sort on this device.
   const sources = prefs.sources.filter((s) => s === 'mine' || groups.some((g) => g.id === s));
-  const items = sortItems((data?.items ?? []).filter((i) => inSources(i, sources)), prefs.sort);
+  const inScope = (data?.items ?? []).filter((i) => inSources(i, sources));
+  // If the chosen tag no longer exists in this list (e.g. after a source change), show everything.
+  const activeTag = tag && inScope.some((i) => i.tags.includes(tag)) ? tag : null;
+  const items = sortItems(activeTag ? inScope.filter((i) => i.tags.includes(activeTag)) : inScope, prefs.sort);
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl">
       <header className="flex flex-wrap items-center gap-md">
@@ -160,6 +169,8 @@ export default function App() {
           )}
         </div>
       )}
+
+      {(view.kind === 'tab' || view.kind === 'search') && <TagChips items={inScope} selected={activeTag} onSelect={setTag} />}
 
       {error && <p role="alert" className="rounded-sm bg-[var(--panel)] p-md">{error}</p>}
 
