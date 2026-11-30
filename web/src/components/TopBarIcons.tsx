@@ -13,6 +13,18 @@ export function AddButton({ onClick, current }: { onClick: () => void; current: 
   );
 }
 
+export function HelpButton({ onClick, current }: { onClick: () => void; current: boolean }) {
+  return (
+    <button onClick={onClick} aria-label="Help" aria-current={current ? 'page' : undefined} title="Help" className={iconBtn}>
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4.5" />
+        <circle cx="12" cy="17.6" r="0.4" fill="currentColor" />
+      </svg>
+    </button>
+  );
+}
+
 export function SettingsButton({ onClick, current }: { onClick: () => void; current: boolean }) {
   return (
     <button onClick={onClick} aria-label="Settings" aria-current={current ? 'page' : undefined} title="Settings" className={iconBtn}>

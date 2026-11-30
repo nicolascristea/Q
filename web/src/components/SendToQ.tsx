@@ -1,3 +1,4 @@
+import { QMark } from './Logo';
 import { useEffect, useState } from 'react';
 import { API_BASE, inputs, type Token } from '../lib/api';
 
@@ -25,11 +26,11 @@ export function SendToQ() {
       </div>
       <div className="flex flex-col gap-sm">
         <h3 className={label}>Android</h3>
-        <p>Once Q is on your home screen, it shows up when you tap Share in Instagram, Photos or any app.</p>
+        <p>Once <QMark /> is on your home screen, it shows up when you tap Share in Photos, Maps or any app.</p>
       </div>
       <div className="flex flex-col gap-sm">
         <h3 className={label}>iPhone share sheet</h3>
-        <p>Install the Send to Q Shortcut, then paste a personal key when it asks. Make your key here. It's shown once, so copy it straight away.</p>
+        <p>Install the Send to <QMark /> Shortcut, then paste a personal key when it asks. Make your key here. It's shown once, so copy it straight away.</p>
         {fresh ? (
           <div className="flex flex-col gap-xs rounded-sm bg-[var(--panel)] p-md shadow-inset-subtle">
             <code className="font-mono break-all select-all">{fresh}</code>
@@ -52,11 +53,11 @@ export function SendToQ() {
         <details className="text-sm text-[var(--fg-2)]">
           <summary className="cursor-pointer">Build the Shortcut yourself</summary>
           <ol className="mt-sm flex list-decimal flex-col gap-xs pl-lg">
-            <li>New Shortcut named Send to Q. In its details, turn on Show in Share Sheet and accept Images and URLs.</li>
+            <li>New Shortcut named Send to <QMark />. In its details, turn on Show in Share Sheet and accept Images and URLs.</li>
             <li>Add Get Type of Shortcut Input, then If Type is URL.</li>
             <li>In the If branch: Get Contents of URL, method POST, URL <code className="break-all">{API_BASE}/captures</code>, header Authorization = Bearer and your key, body Form with a Text field named text set to Shortcut Input.</li>
             <li>In Otherwise: the same, but a File field named file set to Shortcut Input.</li>
-            <li>End with Show Notification "Sent to Q".</li>
+            <li>End with Show Notification "Sent to <QMark />".</li>
           </ol>
         </details>
       </div>

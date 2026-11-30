@@ -8,7 +8,7 @@ import { ShowingLine } from './components/ShowingLine';
 import { Onboarding } from './components/Onboarding';
 import { EventCalendar } from './components/EventCalendar';
 import { locateMissing } from './lib/geocode';
-import { AddButton, Avatar, initials, SettingsButton } from './components/TopBarIcons';
+import { AddButton, Avatar, HelpButton, initials, SettingsButton } from './components/TopBarIcons';
 import { TABS, type TabId } from './lib/tabs';
 import { SignIn } from './components/SignIn';
 import { ItemCard } from './components/ItemCard';
@@ -17,12 +17,13 @@ import { Settings } from './components/Settings';
 import { Groups } from './components/Groups';
 import { Add } from './components/Add';
 import { SendToQ } from './components/SendToQ';
+import { Help } from './components/Help';
 import { Services } from './components/Services';
 import { Logo, LogoSpinner } from './components/Logo';
 import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
 
-type View = { kind: 'tab'; tab: TabId } | { kind: 'search'; q: string } | { kind: 'settings' } | { kind: 'add' };
+type View = { kind: 'tab'; tab: TabId } | { kind: 'search'; q: string } | { kind: 'settings' } | { kind: 'add' } | { kind: 'help' };
 
 const fromShare = new URLSearchParams(window.location.search).has('share');
 
@@ -68,7 +69,7 @@ export default function App() {
   }, []);
 
   const load = useCallback(async () => {
-    if (!session || view.kind === 'settings' || view.kind === 'add') return;
+    if (!session || view.kind === 'settings' || view.kind === 'add' || view.kind === 'help') return;
     setError('');
     try {
       setData(view.kind === 'tab' ? await api.pile(view.tab, status) : await api.search(view.q));
@@ -185,6 +186,7 @@ export default function App() {
         </form>
         <div className="ml-auto flex items-center gap-xs tablet:ml-0">
           <AddButton onClick={() => setView({ kind: 'add' })} current={view.kind === 'add'} />
+          <HelpButton onClick={() => setView({ kind: 'help' })} current={view.kind === 'help'} />
           <SettingsButton onClick={() => setView({ kind: 'settings' })} current={view.kind === 'settings'} />
           <span className="ml-xs"><Avatar text={initials(me?.member.first_name, me?.member.last_name, me?.member.display_name || email)}
             name={fullName} email={email} onSettings={() => setView({ kind: 'settings' })} onSignOut={() => supabase.auth.signOut()} /></span>
@@ -241,6 +243,7 @@ export default function App() {
       <main className="flex flex-col gap-xl">
         {view.kind === 'settings' && <><Groups /><Settings /><Services /><SendToQ /></>}
         {view.kind === 'add' && <Add fromShare={fromShare} />}
+        {view.kind === 'help' && <Help email={email} onSettings={() => setView({ kind: 'settings' })} />}
         {view.kind === 'search' && (
           <>
             <h2 className="text-[32px] font-light tracking-[-1px]">{items.length} {items.length === 1 ? 'result' : 'results'} for “{view.q}”</h2>

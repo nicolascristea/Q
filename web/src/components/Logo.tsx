@@ -26,3 +26,20 @@ export function LogoSpinner({ size = 48, label = 'Loading', className = '' }: { 
     </svg>
   );
 }
+
+// The Q as a letter in running text, drawn with the mark's own proportions (see Logo): the ring at cap height,
+// and a stroke half the ring's height, centred on the ring's bottom curve so the two read as a plus.
+// Only the stroke weight changes, to sit with the text around it.
+const QM_STROKE = { light: 8, regular: 11, medium: 14 } as const;
+export function QMark({ weight = 'regular', scale = 1, className = '' }: { weight?: keyof typeof QM_STROKE; scale?: number; className?: string }) {
+  const w = QM_STROKE[weight];
+  const size = scale === 1 ? undefined : { height: `${0.86 * scale}em`, width: `${0.72 * scale}em`, verticalAlign: `${-0.14 * scale}em` };
+  const mid = 100 - w / 2; // centre line of the ring's bottom curve
+  return (
+    <svg role="img" aria-label="Q" viewBox="0 0 100 120" className={`inline-block h-[0.86em] w-[0.72em] align-[-0.14em] ${className}`} style={size}
+      fill="none" stroke="currentColor" strokeWidth={w}>
+      <circle cx="50" cy="50" r={50 - w / 2} />
+      <line x1="50" y1={mid - 25} x2="50" y2={mid + 25} />
+    </svg>
+  );
+}
