@@ -7,8 +7,9 @@ export function meta(item: Item): string {
   return parts.filter(Boolean).join(' · ');
 }
 
-export function ItemCard({ item, onOpen, onStatus, onTag }: {
-  item: Item; onOpen: () => void; onTag: (tag: string) => void; onStatus: (s: Item['status']) => void;
+// Cards only open and filter; Done and Skip live in the detail view.
+export function ItemCard({ item, onOpen, onTag }: {
+  item: Item; onOpen: () => void; onTag: (tag: string) => void;
 }) {
   // Show who else shared it; on your own shared items, just say where it went.
   const shared = item.shares?.find((s) => !s.mine);
@@ -36,18 +37,6 @@ export function ItemCard({ item, onOpen, onStatus, onTag }: {
           ))}
         </ul>
       )}
-      <div className="mt-auto flex gap-sm px-md pb-md">
-        {item.status === 'to_do' ? (
-          <>
-            <button onClick={() => onStatus('done')} className="h-8 flex-1 rounded-sm bg-[var(--fg)] text-sm font-medium text-[var(--ground)] transition-opacity duration-200 hover:opacity-90">Done</button>
-            {item.added_by_me && <button onClick={() => onStatus('dismissed')} className="h-8 flex-1 rounded-sm text-sm ring-1 ring-[var(--fg-2)] transition-colors duration-200 hover:bg-[var(--panel)]">Skip</button>}
-          </>
-        ) : item.status === 'done' ? (
-          <button onClick={() => onStatus('to_do')} aria-label={`Mark ${item.title} not done`} className="h-8 flex-1 rounded-sm text-sm ring-1 ring-[var(--fg-2)]">✓ Done · undo</button>
-        ) : (
-          <button onClick={() => onStatus('to_do')} className="h-8 flex-1 rounded-sm text-sm ring-1 ring-[var(--fg-2)]">Back to list</button>
-        )}
-      </div>
     </article>
   );
 }
