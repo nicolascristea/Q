@@ -1,9 +1,11 @@
 import type { Item } from '../lib/api';
 import { CropImage } from './CropImage';
+import { shortDate, when } from '../lib/when';
 
 export function meta(item: Item): string {
   const parts = [item.creator, item.year, item.price_text, item.address?.split(',').slice(-2).join(',').trim()];
-  if (item.expires_at) parts.push(`ends ${new Date(item.expires_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`);
+  // Events show their date as a badge instead; deals keep "ends".
+  if (item.expires_at && item.kind !== 'event') parts.push(`ends ${shortDate(item.expires_at)}`);
   return parts.filter(Boolean).join(' · ');
 }
 
@@ -24,6 +26,7 @@ export function ItemCard({ item, onOpen, onTag }: {
         )}
         <div className="flex flex-col gap-xs p-md">
           <span className="text-xs tracking-[0.1em] uppercase text-[var(--label)]">{item.kind}{item.intent ? ` · ${item.intent}` : ''}</span>
+          {item.kind === 'event' && <WhenBadge item={item} />}
           <h3 className={`text-lg leading-6 font-medium ${item.status === 'done' ? 'line-through decoration-1' : ''}`}>{item.title}</h3>
           {meta(item) && <p className="text-sm leading-4 text-[var(--fg-2)]">{meta(item)}</p>}
           {shared && <p className="text-sm text-[var(--fg-2)]">Shared by {shared.by} in {shared.group}</p>}
@@ -38,5 +41,16 @@ export function ItemCard({ item, onOpen, onTag }: {
         </ul>
       )}
     </article>
+  );
+}
+
+// "Coming up · Dec 9" or "Past · Nov 8" on dated events.
+export function WhenBadge({ item }: { item: Item }) {
+  const w = when(item);
+  if (!w) return null;
+  return (
+    <span className={`self-start rounded-sm px-sm py-[2px] text-xs font-medium ${w === 'upcoming' ? 'bg-[var(--label)] text-[var(--ground)]' : 'ring-1 ring-[var(--fg-2)] text-[var(--fg-2)]'}`}>
+      {w === 'upcoming' ? 'Coming up' : 'Past'} · {shortDate(item.expires_at!)}
+    </span>
   );
 }

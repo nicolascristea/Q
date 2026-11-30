@@ -6,6 +6,7 @@ import { facetLabel, facets, inSources, SORTS, loadPrefs, savePrefs, sortItems, 
 import { FilterMenu, tagCounts } from './components/FilterMenu';
 import { ShowingLine } from './components/ShowingLine';
 import { Onboarding } from './components/Onboarding';
+import { EventCalendar } from './components/EventCalendar';
 import { AddButton, Avatar, initials, SettingsButton } from './components/TopBarIcons';
 import { TABS, type TabId } from './lib/tabs';
 import { SignIn } from './components/SignIn';
@@ -52,6 +53,11 @@ export default function App() {
   const [prefs, setPrefs] = useState(loadPrefs);
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
   const [pickedTypes, setPickedTypes] = useState<string[]>([]);
+  // Events can be read as a list or as a calendar of what's coming up. Remembered on this device.
+  const [eventView, setEventView] = useState<'list' | 'calendar'>(() => {
+    try { return localStorage.getItem('q-event-view') === 'calendar' ? 'calendar' : 'list'; } catch { return 'list'; }
+  });
+  const pickEventView = (v: 'list' | 'calendar') => { setEventView(v); try { localStorage.setItem('q-event-view', v); } catch { /* private mode */ } };
   const updatePrefs = (p: { sources: Sources; sort: Sort }) => { setPrefs(p); savePrefs(p); };
 
   useEffect(() => {
@@ -206,8 +212,18 @@ export default function App() {
               </select>
             </label>
           </div>
-          <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}
-            status={view.kind === 'tab' ? status : null} onStatus={setStatus} count={items.length} />
+          <div className="flex flex-wrap items-center justify-between gap-sm">
+            <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}
+              status={view.kind === 'tab' ? status : null} onStatus={setStatus} count={items.length} />
+            {view.kind === 'tab' && view.tab === 'events' && (
+              <div role="group" aria-label="Show events as" className="flex rounded-sm text-sm ring-1 ring-[var(--fg-2)]">
+                {(['list', 'calendar'] as const).map((v) => (
+                  <button key={v} onClick={() => pickEventView(v)} aria-pressed={eventView === v}
+                    className={`h-8 rounded-sm px-md capitalize ${eventView === v ? 'bg-[var(--fg)] font-medium text-[var(--ground)]' : ''}`}>{v}</button>
+                ))}
+              </div>
+            )}
+          </div>
           {noPosition > 0 && <p className="text-sm text-[var(--fg-2)]">{noPosition} without a known location hidden while a distance is set.</p>}
         </div>
       )}
@@ -231,7 +247,9 @@ export default function App() {
         {view.kind === 'tab' && data && (
           items.length === 0
             ? <p className="text-lg text-[var(--fg-2)]">Nothing here yet.</p>
-            : view.tab === 'travel' ? travel(items) : grid(items)
+            : view.tab === 'travel' ? travel(items)
+            : view.tab === 'events' && eventView === 'calendar' ? <EventCalendar items={items} onOpen={setOpen} />
+            : grid(items)
         )}
       </main>
 
