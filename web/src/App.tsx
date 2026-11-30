@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
 import { api, account, groups as groupsApi, type Home, type Item, type PileResponse } from './lib/api';
-import { inSources, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
-import { QueueControls } from './components/QueueControls';
+import { facetLabel, facets, inSources, SORTS, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
+import { FilterMenu, tagCounts } from './components/FilterMenu';
+import { ShowingLine } from './components/ShowingLine';
 import { TABS, type TabId } from './lib/tabs';
 import { SignIn } from './components/SignIn';
 import { ItemCard } from './components/ItemCard';
@@ -14,7 +15,6 @@ import { Add } from './components/Add';
 import { SendToQ } from './components/SendToQ';
 import { Services } from './components/Services';
 import { Logo, LogoSpinner } from './components/Logo';
-import { TagChips } from './components/TagChips';
 import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
 
@@ -41,13 +41,14 @@ export default function App() {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<string | null>(null);
-  const [tag, setTag] = useState<string | null>(null);
+  const [pickedTags, setPickedTags] = useState<string[]>([]);
   const [homes, setHomes] = useState<Home[]>([]);
   const [here, setHere] = useState<Point | null>(null);
   const [distance, setDistance] = useState(loadDistance);
   const updateDistance = (d: DistancePrefs) => { setDistance(d); saveDistance(d); };
   const [prefs, setPrefs] = useState(loadPrefs);
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
+  const [pickedTypes, setPickedTypes] = useState<string[]>([]);
   const updatePrefs = (p: { sources: Sources; sort: Sort }) => { setPrefs(p); savePrefs(p); };
 
   useEffect(() => {
@@ -73,7 +74,7 @@ export default function App() {
 
   // A tag filter belongs to one list; clear it when you move to another tab or search.
   const viewKey = view.kind === 'tab' ? view.tab : view.kind === 'search' ? `q:${view.q}` : view.kind;
-  useEffect(() => { setTag(null); }, [viewKey]);
+  useEffect(() => { setPickedTags([]); setPickedTypes([]); }, [viewKey]);
 
   const page = view.kind === 'tab' ? view.tab : 'default';
   useEffect(() => { document.body.dataset.page = page; }, [page]);
@@ -81,11 +82,9 @@ export default function App() {
   if (session === undefined) return <main className="flex min-h-screen items-center justify-center"><LogoSpinner size={64} /></main>;
   if (!session) return <SignIn />;
 
-  async function setItemStatus(id: string, s: Item['status']) {
-    await api.setStatus(id, s).catch((e) => setError(e.message));
-    load();
-  }
-  const card = (i: Item) => <ItemCard key={i.id} item={i} onOpen={() => setOpen(i.id)} onTag={setTag} onStatus={(s) => setItemStatus(i.id, s)} />;
+  // Tapping a tag on a card adds it to the filter (or takes it off).
+  const flipTag = (t: string) => setPickedTags((p) => (p.includes(t) ? p.filter((x) => x !== t) : [...p, t]));
+  const card = (i: Item) => <ItemCard key={i.id} item={i} onOpen={() => setOpen(i.id)} onTag={flipTag} />;
   const grid = (items: Item[]) => (
     <div className="grid grid-cols-1 gap-md min-[400px]:grid-cols-2 tablet:grid-cols-3 desktop:grid-cols-4">{items.map(card)}</div>
   );
@@ -134,10 +133,21 @@ export default function App() {
     ? inSource.filter((i) => { const d = distanceTo(i, distance.origin, homes, here); return d != null && d <= radius; })
     : inSource;
   const noPosition = radius != null && originOk ? inSource.filter((i) => distanceTo(i, distance.origin, homes, here) == null).length : 0;
-  const inScope = nearby;
-  // If the chosen tag no longer exists in this list (e.g. after a source change), show everything.
-  const activeTag = tag && inScope.some((i) => i.tags.includes(tag)) ? tag : null;
-  const items = sortItems(activeTag ? inScope.filter((i) => i.tags.includes(activeTag)) : inScope, prefs.sort);
+  // Each tab can be narrowed by type (restaurant, festival, thriller…); Products by topic. Counted from what's in view.
+  const tabId = view.kind === 'tab' ? view.tab : null;
+  const typeCounts = new Map<string, number>();
+  if (tabId) for (const i of nearby) for (const t of facets(i, tabId)) typeCounts.set(t, (typeCounts.get(t) ?? 0) + 1);
+  const types = [...typeCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || facetLabel(a[0]).localeCompare(facetLabel(b[0])))
+    .map(([value, n]) => ({ value, label: facetLabel(value), n }));
+  // Ticked values that no longer exist in this list (e.g. after a source change) are ignored.
+  const activeTypes = pickedTypes.filter((t) => typeCounts.has(t));
+  const inScope = activeTypes.length ? nearby.filter((i) => facets(i, tabId).some((f) => activeTypes.includes(f))) : nearby;
+  const tags = tagCounts(inScope);
+  const activeTags = pickedTags.filter((t) => tags.some((x) => x.value === t));
+  const sorted = sortItems(activeTags.length ? inScope.filter((i) => i.tags.some((t) => activeTags.includes(t))) : inScope, prefs.sort);
+  // Done items stay on the To do list, below everything still to do.
+  const items = [...sorted.filter((i) => i.status !== 'done'), ...sorted.filter((i) => i.status === 'done')];
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl">
       <header className="flex flex-wrap items-center gap-md">
@@ -170,29 +180,23 @@ export default function App() {
       </nav>
 
       {(view.kind === 'tab' || view.kind === 'search') && (
-        <div className="flex flex-wrap items-center gap-sm">
-          <QueueControls groups={groups} sources={sources} sort={prefs.sort}
-            onSources={(next) => updatePrefs({ ...prefs, sources: next })} onSort={(sort) => updatePrefs({ ...prefs, sort })} />
-          {view.kind === 'tab' && (
-            <label className="flex h-8 items-center gap-xs rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">
-              <span className="hidden text-[var(--fg-2)] tablet:inline">Status</span>
-              <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value as Item['status'])} className="bg-transparent font-medium outline-none">
-                <option value="to_do">To do</option>
-                <option value="done">Done</option>
-                <option value="dismissed">Skipped</option>
+        <div className="flex flex-col gap-sm">
+          <div className="flex flex-wrap items-center gap-sm">
+            <FilterMenu types={types} typeHeading={tabId === 'products' ? 'Topic' : 'Type'} tags={tags}
+              pickedTypes={activeTypes} pickedTags={activeTags} onTypes={setPickedTypes} onTags={setPickedTags} />
+            <DistanceFilter homes={homes} value={distance} onChange={updateDistance} onHere={setHere} />
+            <label className="ml-auto flex h-8 items-center gap-xs rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">
+              <span className="hidden text-[var(--fg-2)] tablet:inline">Sort</span>
+              <select aria-label="Sort" value={prefs.sort} onChange={(e) => updatePrefs({ ...prefs, sort: e.target.value as Sort })} className="bg-transparent font-medium outline-none">
+                {SORTS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
               </select>
             </label>
-          )}
-          <DistanceFilter homes={homes} value={distance} onChange={updateDistance} onHere={setHere} />
+          </div>
+          <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}
+            status={view.kind === 'tab' ? status : null} onStatus={setStatus} count={items.length} />
+          {noPosition > 0 && <p className="text-sm text-[var(--fg-2)]">{noPosition} without a known location hidden while a distance is set.</p>}
         </div>
       )}
-      {(view.kind === 'tab' || view.kind === 'search') && noPosition > 0 && (
-        <p className="-mt-md text-sm text-[var(--fg-2)]">{noPosition} without a known location hidden while a distance is set.</p>
-      )}
-
-      {(view.kind === 'tab' || view.kind === 'search') && <TagChips items={inScope} selected={activeTag} onSelect={setTag} />}
-
-      {(view.kind === 'tab' || view.kind === 'search') && <TagChips items={inScope} selected={activeTag} onSelect={setTag} />}
 
       {error && <p role="alert" className="rounded-sm bg-[var(--panel)] p-md">{error}</p>}
 

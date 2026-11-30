@@ -28,7 +28,6 @@ export function DistanceFilter({ homes, value, onChange, onHere }: {
   return (
     <>
       <label className={ring}>
-        <span className="text-[var(--fg-2)]">Within</span>
         <select aria-label="Distance" value={value.radius ?? ''} onChange={(e) => onChange({ ...value, radius: e.target.value ? Number(e.target.value) : null })}
           className="bg-transparent font-medium outline-none">
           <option value="">Any distance</option>

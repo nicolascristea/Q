@@ -117,9 +117,16 @@ async function visibleItems(userId: string, opts: { status?: string | null; tag?
              shared.shares
       from mine full join shared on shared.entity_id = mine.entity_id
     )
-    select e.id, e.kind, e.intent, e.title, e.creator, e.year, e.url, e.links, e.address, e.lat, e.lng,
+    select e.id, e.kind, e.intent, e.title, e.creator, e.year, e.url, e.links, e.address, e.lat, e.lng, coalesce(e.topics, '{}') as topics, e.subtype,
            e.expires_at, e.price_text, e.design_library_id is not null as in_library, e.imdb_id, e.openlibrary_work_id,
            vis.list_status as status, vis.tags, vis.saved, vis.private, vis.shares,
+           -- You added it if one of your own screenshots found it, or it's in your pile and nobody else shared it with you.
+           (exists (select 1 from catch.sightings s join catch.captures c on c.id = s.capture_id
+                    where s.entity_id = e.id
+                      and (c.owner_id = ${userId}
+                           or exists (select 1 from catch.capture_senders cs where cs.capture_id = c.id and cs.user_id = ${userId})))
+            or (vis.saved and not exists (select 1 from json_array_elements(coalesce(vis.shares, '[]'::json)) x where not (x->>'mine')::boolean))
+           ) as added_by_me,
            (select count(*)::int from catch.sightings s where s.entity_id = e.id) as times_seen,
            last.captured_at as last_seen, last.image_path
     from vis
@@ -129,7 +136,9 @@ async function visibleItems(userId: string, opts: { status?: string | null; tag?
       where s.entity_id = e.id order by c.captured_at desc limit 1
     ) last on true
     where (${id}::uuid is null or e.id = ${id}::uuid)
-      and (${status}::text is null or vis.list_status = ${status}::text)
+      -- The To do list keeps your done items too (shown at the bottom); Done and Skipped show only those.
+      and (${status}::text is null or vis.list_status = ${status}::text
+           or (${status}::text = 'to_do' and vis.list_status = 'done'))
       and (${tag}::text is null or ${tag}::text = any(vis.tags))
       and (${q}::text is null
            or e.search @@ websearch_to_tsquery('simple', ${q}::text)
@@ -150,8 +159,36 @@ async function signImages(paths: (string | null)[]): Promise<Map<string, string>
   return out;
 }
 
-// Free geocoding with OpenStreetMap Nominatim (max 1 request a second, per its usage policy).
-// Runs in the background after a response, a few places at a time, so places gain coordinates as the pile is used.
+// Free geocoding from OpenStreetMap: Nominatim first (max 1 request a second, per its usage policy), then Photon.
+// Runs in the background after a response, a few places and events at a time, so they gain coordinates as the pile is used.
+// Only a clean "nothing found" from both is recorded as a miss (retried after 30 days); a blocked or failed request retries next day.
+function geocodeQueries(address: string): string[] {
+  // Drop asides like "(Inner Richmond)" and words like "near", then fall back one level (street → town), no further.
+  const parts = address.replace(/\([^)]*\)/g, ' ').split(',')
+    .map((p) => p.replace(/^\s*(near|outside|off)\s+/i, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const out = [parts.join(', ')];
+  if (parts.length > 2) out.push(parts.slice(1).join(', '));
+  return [...new Set(out)];
+}
+
+type Hit = { lat: number; lng: number; by: string } | null;
+async function lookup(q: string): Promise<{ hit: Hit; failed: boolean }> {
+  let failed = false;
+  const n = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q, format: 'json', limit: '1' })}`,
+    { headers: { 'user-agent': 'q-catch/0.1 (q.selflux.com)' } }).catch(() => null);
+  if (n?.ok) {
+    const h = (await n.json())[0];
+    if (h) return { hit: { lat: Number(h.lat), lng: Number(h.lon), by: 'nominatim' }, failed: false };
+  } else failed = true;
+  const p = await fetch(`https://photon.komoot.io/api/?${new URLSearchParams({ q, limit: '1' })}`).catch(() => null);
+  if (p?.ok) {
+    const c = (await p.json()).features?.[0]?.geometry?.coordinates;
+    if (c) return { hit: { lat: Number(c[1]), lng: Number(c[0]), by: 'photon' }, failed: false };
+    return { hit: null, failed };
+  }
+  return { hit: null, failed: true };
+}
+
 let geocoding = false;
 async function geocodeMissing(limit = 5) {
   if (geocoding) return;
@@ -159,17 +196,24 @@ async function geocodeMissing(limit = 5) {
   try {
     const rows = await sql`
       select id, address from catch.entities
-      where kind = 'place' and lat is null and address is not null and (geocoded_at is null or geocoded_at < now() - interval '7 days')
+      where kind in ('place', 'event') and lat is null and address is not null
+        and (geocoded_at is null
+          or (geocoded_by = 'error' and geocoded_at < now() - interval '1 day')
+          or geocoded_at < now() - interval '30 days')
+      order by geocoded_at nulls first
       limit ${limit}`;
     for (const r of rows) {
-      const u = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q: r.address, format: 'json', limit: '1' })}`;
-      const res = await fetch(u, { headers: { 'user-agent': 'q-catch/0.1 (q.selflux.com)' } }).catch(() => null);
-      const hit = res?.ok ? (await res.json())[0] : null;
+      let hit: Hit = null, failed = false;
+      for (const q of geocodeQueries(r.address)) {
+        const res = await lookup(q);
+        failed ||= res.failed;
+        await new Promise((ok) => setTimeout(ok, 1100));
+        if (res.hit) { hit = res.hit; break; }
+      }
       await sql`
-        update catch.entities set lat = ${hit ? Number(hit.lat) : null}, lng = ${hit ? Number(hit.lon) : null},
-          geocoded_by = ${hit ? 'nominatim' : 'nominatim:none'}, geocoded_at = now()
+        update catch.entities set lat = ${hit?.lat ?? null}, lng = ${hit?.lng ?? null},
+          geocoded_by = ${hit ? hit.by : failed ? 'error' : 'none'}, geocoded_at = now()
         where id = ${r.id}`;
-      await new Promise((ok) => setTimeout(ok, 1100));
     }
   } finally {
     geocoding = false;
@@ -321,7 +365,10 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
   if (req.method === 'POST' && path[0] === 'items' && path[2] === 'status') {
     write();
     if (!STATUSES.includes(body.status)) throw new HttpError(400, `status must be one of ${STATUSES.join(', ')}`);
-    await assertVisible(caller.userId, path[1]);
+    const [it] = await visibleItems(caller.userId, { id: path[1] });
+    if (!it) throw new HttpError(404, 'not found');
+    // Skipping is for the person who added it; anyone can mark something done for themselves.
+    if (body.status === 'dismissed' && !it.added_by_me) throw new HttpError(403, 'only the person who added this can skip it');
     await sql`
       insert into catch.user_items (user_id, entity_id, list_status, done_at)
       values (${caller.userId}, ${path[1]}, ${body.status}, ${body.status === 'done' ? new Date() : null})
