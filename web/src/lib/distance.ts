@@ -5,6 +5,11 @@ export type Origin = 'nearest' | 'here' | { home: string };
 export type Point = { lat: number; lng: number };
 export const RADII = [5, 10, 25, 50, 100, 250] as const;
 
+// The tabs where every item is somewhere you'd go, so a radius narrows the list rather than emptying it.
+// Travel is left out: it holds far-away places and deals with no position, so any radius would hide most of it.
+// Film, music, books, design, products, articles, content and search results have no positions at all.
+export const DISTANCE_TABS: readonly string[] = ['places', 'events', 'experiences'];
+
 export function miles(a: Point, b: Point): number {
   const r = (d: number) => (d * Math.PI) / 180;
   const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;

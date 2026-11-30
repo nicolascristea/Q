@@ -21,7 +21,7 @@ import { Help } from './components/Help';
 import { Services } from './components/Services';
 import { Logo, LogoSpinner } from './components/Logo';
 import { DistanceFilter } from './components/DistanceFilter';
-import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
+import { DISTANCE_TABS, distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
 
 type View = { kind: 'tab'; tab: TabId } | { kind: 'search'; q: string } | { kind: 'settings' } | { kind: 'add' } | { kind: 'help' };
 
@@ -152,8 +152,10 @@ export default function App() {
   // Drop selections for groups you're no longer in, then filter and sort on this device.
   const sources = prefs.sources.filter((s) => s === 'mine' || groups.some((g) => g.id === s));
   const inSource = (data?.items ?? []).filter((i) => inSources(i, sources));
-  // Distance applies only once a radius is chosen; items with no known position are left out then.
-  const radius = distance.radius;
+  // Distance applies only on the tabs in DISTANCE_TABS, and only once a radius is chosen; items with no known position
+  // are left out then. The chosen radius is remembered, so it comes back on those tabs, but it never filters any other.
+  const distanceOn = view.kind === 'tab' && DISTANCE_TABS.includes(view.tab);
+  const radius = distanceOn ? distance.radius : null;
   const originOk = distance.origin !== 'here' || here !== null;
   const nearby = radius != null && originOk
     ? inSource.filter((i) => { const d = distanceTo(i, distance.origin, homes, here); return d != null && d <= radius; })
@@ -211,7 +213,7 @@ export default function App() {
         <div className="flex flex-col gap-xl">
           <div className="flex flex-wrap items-center gap-sm">
             <FilterMenu types={types} heading={tabId === 'products' ? 'Topic' : 'Type'} picked={activeTypes} onChange={setPickedTypes} />
-            <DistanceFilter homes={homes} value={distance} onChange={updateDistance} onHere={setHere} />
+            {distanceOn && <DistanceFilter homes={homes} value={distance} onChange={updateDistance} onHere={setHere} />}
             <label className="ml-auto flex h-8 items-center gap-xs rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">
               <span className="hidden text-[var(--fg-2)] tablet:inline">Sort</span>
               <select aria-label="Sort" value={prefs.sort} onChange={(e) => updatePrefs({ ...prefs, sort: e.target.value as Sort })} className="bg-transparent font-medium outline-none">
