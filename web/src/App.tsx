@@ -192,6 +192,8 @@ export default function App() {
 
       {(view.kind === 'tab' || view.kind === 'search') && <TagChips items={inScope} selected={activeTag} onSelect={setTag} />}
 
+      {(view.kind === 'tab' || view.kind === 'search') && <TagChips items={inScope} selected={activeTag} onSelect={setTag} />}
+
       {error && <p role="alert" className="rounded-sm bg-[var(--panel)] p-md">{error}</p>}
 
       <main className="flex flex-col gap-xl">

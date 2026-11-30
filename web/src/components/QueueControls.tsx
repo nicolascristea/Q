@@ -30,7 +30,7 @@ export function QueueControls({ groups, sources, sort, onSources, onSort }: {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-sm">
+    <div className="contents">
       {groups.length > 0 && (
         <div ref={box} className="relative">
           <button onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="true" aria-label="Queues to show"
@@ -53,7 +53,7 @@ export function QueueControls({ groups, sources, sort, onSources, onSort }: {
           )}
         </div>
       )}
-      <label className="flex h-8 items-center gap-xs rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">
+      <label className="order-last ml-auto flex h-8 items-center gap-xs rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">
         <span className="text-[var(--fg-2)]">Sort</span>
         <select value={sort} onChange={(e) => onSort(e.target.value as Sort)} className="bg-transparent font-medium outline-none">
           {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
