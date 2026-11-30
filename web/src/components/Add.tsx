@@ -104,7 +104,7 @@ export function Add({ fromShare }: { fromShare: boolean }) {
           className="h-10 rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]" />
 
         <button disabled={busy} className="h-10 rounded-sm bg-[var(--fg)] font-medium text-[var(--ground)] disabled:opacity-60">
-          {busy ? 'Sending…' : files.length > 1 ? `Send ${files.length} screenshots` : <>Send to <QMark weight="medium" /></>}
+          {busy ? 'Sending…' : files.length > 1 ? `Send ${files.length} screenshots` : <>Send to <QMark weight="medium" scale={1.25} /></>}
         </button>
         {left !== null && <p className="text-sm text-[var(--fg-2)]">You can send {left} more today.</p>}
         {msg && <p role="status">{msg}</p>}

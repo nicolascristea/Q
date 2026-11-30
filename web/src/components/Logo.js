@@ -17,8 +17,9 @@ export function LogoSpinner({ size = 48, label = 'Loading', className = '' }) {
 // and a stroke half the ring's height, centred on the ring's bottom curve so the two read as a plus.
 // Only the stroke weight changes, to sit with the text around it.
 const QM_STROKE = { light: 8, regular: 11, medium: 14 };
-export function QMark({ weight = 'regular', className = '' }) {
+export function QMark({ weight = 'regular', scale = 1, className = '' }) {
     const w = QM_STROKE[weight];
+    const size = scale === 1 ? undefined : { height: `${0.86 * scale}em`, width: `${0.72 * scale}em`, verticalAlign: `${-0.14 * scale}em` };
     const mid = 100 - w / 2; // centre line of the ring's bottom curve
-    return (_jsxs("svg", { role: "img", "aria-label": "Q", viewBox: "0 0 100 120", className: `inline-block h-[0.86em] w-[0.72em] align-[-0.14em] ${className}`, fill: "none", stroke: "currentColor", strokeWidth: w, children: [_jsx("circle", { cx: "50", cy: "50", r: 50 - w / 2 }), _jsx("line", { x1: "50", y1: mid - 25, x2: "50", y2: mid + 25 })] }));
+    return (_jsxs("svg", { role: "img", "aria-label": "Q", viewBox: "0 0 100 120", className: `inline-block h-[0.86em] w-[0.72em] align-[-0.14em] ${className}`, style: size, fill: "none", stroke: "currentColor", strokeWidth: w, children: [_jsx("circle", { cx: "50", cy: "50", r: 50 - w / 2 }), _jsx("line", { x1: "50", y1: mid - 25, x2: "50", y2: mid + 25 })] }));
 }
