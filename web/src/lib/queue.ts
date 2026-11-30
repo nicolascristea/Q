@@ -51,3 +51,18 @@ export function loadPrefs(): { sources: Sources; sort: Sort } {
 export function savePrefs(p: { sources: Sources; sort: Sort }) {
   try { localStorage.setItem('q-queue', JSON.stringify(p)); } catch { /* private mode */ }
 }
+
+// Types (and product topics) come from the daily run as snake_case; show them as words.
+const LABELS: Record<string, string> = {
+  diy: 'DIY', food_drink: 'Food & drink', ai: 'AI', ai_work: 'AI & work', scifi: 'Sci-fi', hiphop: 'Hip-hop',
+  maps_data: 'Maps & data', music_video: 'Music video', nonfiction: 'Non-fiction', dev: 'Dev',
+};
+export function facetLabel(t: string): string {
+  return LABELS[t] ?? t.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}
+
+// What a tab's chips filter on: topics for products, the item's type everywhere else.
+export function facets(item: Item, tab: string | null): string[] {
+  if (tab === 'products') return item.topics ?? [];
+  return item.subtype ? [item.subtype] : [];
+}

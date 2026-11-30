@@ -15,8 +15,8 @@ export const KINDS = [
   { id: 'app', label: 'App', tab: 'Content' },
   { id: 'tool', label: 'Tool', tab: 'Content' },
   { id: 'video', label: 'Video', tab: 'Content' },
-  { id: 'article', label: 'Article', tab: 'Content' },
-  { id: 'product', label: 'Product', tab: 'Content' },
-  { id: 'event', label: 'Event', tab: 'Content' },
+  { id: 'article', label: 'Article', tab: 'Articles' },
+  { id: 'product', label: 'Product', tab: 'Products' },
+  { id: 'event', label: 'Event', tab: 'Events' },
   { id: 'other', label: 'Other', tab: 'Content' },
 ] as const;

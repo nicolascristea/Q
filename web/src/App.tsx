@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
 import { api, account, groups as groupsApi, type Home, type Item, type PileResponse } from './lib/api';
-import { inSources, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
+import { facetLabel, facets, inSources, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
 import { QueueControls } from './components/QueueControls';
 import { TABS, type TabId } from './lib/tabs';
 import { SignIn } from './components/SignIn';
@@ -48,6 +48,7 @@ export default function App() {
   const updateDistance = (d: DistancePrefs) => { setDistance(d); saveDistance(d); };
   const [prefs, setPrefs] = useState(loadPrefs);
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
+  const [topic, setTopic] = useState<string | null>(null);
   const updatePrefs = (p: { sources: Sources; sort: Sort }) => { setPrefs(p); savePrefs(p); };
 
   useEffect(() => {
@@ -73,7 +74,7 @@ export default function App() {
 
   // A tag filter belongs to one list; clear it when you move to another tab or search.
   const viewKey = view.kind === 'tab' ? view.tab : view.kind === 'search' ? `q:${view.q}` : view.kind;
-  useEffect(() => { setTag(null); }, [viewKey]);
+  useEffect(() => { setTag(null); setTopic(null); }, [viewKey]);
 
   const page = view.kind === 'tab' ? view.tab : 'default';
   useEffect(() => { document.body.dataset.page = page; }, [page]);
@@ -134,10 +135,20 @@ export default function App() {
     ? inSource.filter((i) => { const d = distanceTo(i, distance.origin, homes, here); return d != null && d <= radius; })
     : inSource;
   const noPosition = radius != null && originOk ? inSource.filter((i) => distanceTo(i, distance.origin, homes, here) == null).length : 0;
-  const inScope = nearby;
+  // Each tab can be narrowed by type (restaurant, festival, thriller…); Products by topic. Counted from what's in view.
+  const tabId = view.kind === 'tab' ? view.tab : null;
+  const typeCounts = new Map<string, number>();
+  if (tabId) for (const i of nearby) for (const t of facets(i, tabId)) typeCounts.set(t, (typeCounts.get(t) ?? 0) + 1);
+  const types = [...typeCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || facetLabel(a[0]).localeCompare(facetLabel(b[0])))
+    .map(([value, n]) => ({ value, label: facetLabel(value), n }));
+  const activeType = topic && typeCounts.has(topic) ? topic : null;
+  const inScope = activeType ? nearby.filter((i) => facets(i, tabId).includes(activeType)) : nearby;
   // If the chosen tag no longer exists in this list (e.g. after a source change), show everything.
   const activeTag = tag && inScope.some((i) => i.tags.includes(tag)) ? tag : null;
-  const items = sortItems(activeTag ? inScope.filter((i) => i.tags.includes(activeTag)) : inScope, prefs.sort);
+  const sorted = sortItems(activeTag ? inScope.filter((i) => i.tags.includes(activeTag)) : inScope, prefs.sort);
+  // Done items stay on the To do list, below everything still to do.
+  const items = [...sorted.filter((i) => i.status !== 'done'), ...sorted.filter((i) => i.status === 'done')];
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl">
       <header className="flex flex-wrap items-center gap-md">
@@ -190,9 +201,10 @@ export default function App() {
         <p className="-mt-md text-sm text-[var(--fg-2)]">{noPosition} without a known location hidden while a distance is set.</p>
       )}
 
-      {(view.kind === 'tab' || view.kind === 'search') && <TagChips items={inScope} selected={activeTag} onSelect={setTag} />}
-
-      {(view.kind === 'tab' || view.kind === 'search') && <TagChips items={inScope} selected={activeTag} onSelect={setTag} />}
+      {(view.kind === 'tab' || view.kind === 'search') && (
+        <TagChips items={inScope} selected={activeTag} onSelect={setTag}
+          types={types} selectedType={activeType} onType={setTopic} typeLabel={tabId === 'products' ? 'Filter by topic' : 'Filter by type'} />
+      )}
 
       {error && <p role="alert" className="rounded-sm bg-[var(--panel)] p-md">{error}</p>}
 

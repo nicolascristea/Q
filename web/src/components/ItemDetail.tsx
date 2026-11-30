@@ -38,7 +38,7 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
         {item && (
           <>
             <div className="flex flex-wrap gap-sm">
-              {(['to_do', 'done', 'dismissed'] as const).map((s) => (
+              {(['to_do', 'done', 'dismissed'] as const).filter((s) => s !== 'dismissed' || item.added_by_me || item.status === 'dismissed').map((s) => (
                 <button key={s} onClick={() => act(() => api.setStatus(item.id, s))} aria-pressed={item.status === s}
                   className={`h-9 rounded-sm px-md text-sm ${item.status === s ? 'bg-[var(--fg)] text-[var(--ground)]' : 'ring-1 ring-[var(--fg-2)]'}`}>
                   {s === 'to_do' ? 'To do' : s === 'done' ? 'Done' : 'Skipped'}

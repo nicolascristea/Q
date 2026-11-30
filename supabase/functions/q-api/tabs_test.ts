@@ -14,6 +14,11 @@ Deno.test('a place to try is an experience', () => assertEquals(placeEntity(plac
 Deno.test('no homes: every place is local', () => assertEquals(placeEntity(place(33.8, 135.5), []).tab, 'places'));
 Deno.test('deals are far away', () => assertEquals(placeEntity({ kind: 'deal', intent: 'buy', lat: null, lng: null }, homes).travel, 'far_away'));
 Deno.test('design goes to Art & Design', () => assertEquals(placeEntity({ kind: 'design', intent: 'inspire', lat: null, lng: null }, homes).tab, 'design'));
+Deno.test('events, products and articles get their own tabs', () => {
+  for (const [kind, tab] of [['event', 'events'], ['product', 'products'], ['article', 'articles'], ['website', 'content']]) {
+    assertEquals(placeEntity({ kind, intent: 'try', lat: null, lng: null }, homes).tab, tab);
+  }
+});
 Deno.test('Kumano stops cluster, Big Sur stays apart', () => {
   const trips = clusterTrips([
     { id: 'a', lat: 33.79, lng: 135.57 }, { id: 'b', lat: 33.80, lng: 135.50 }, { id: 'c', lat: 33.83, lng: 135.77 },
