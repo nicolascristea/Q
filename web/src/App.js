@@ -13,6 +13,7 @@ import { Groups } from './components/Groups';
 import { Add } from './components/Add';
 import { SendToQ } from './components/SendToQ';
 import { Services } from './components/Services';
+import { Logo, LogoSpinner } from './components/Logo';
 const fromShare = new URLSearchParams(window.location.search).has('share');
 // A trip's name: the most common region in its stops' addresses (second-to-last address part).
 function tripName(items) {
@@ -59,7 +60,7 @@ export default function App() {
     const page = view.kind === 'tab' ? view.tab : 'default';
     useEffect(() => { document.body.dataset.page = page; }, [page]);
     if (session === undefined)
-        return null;
+        return _jsx("main", { className: "flex min-h-screen items-center justify-center", children: _jsx(LogoSpinner, { size: 64 }) });
     if (!session)
         return _jsx(SignIn, {});
     async function setItemStatus(id, s) {
@@ -96,7 +97,7 @@ export default function App() {
     // Drop selections for groups you're no longer in, then filter and sort on this device.
     const sources = prefs.sources.filter((s) => s === 'mine' || groups.some((g) => g.id === s));
     const items = sortItems((data?.items ?? []).filter((i) => inSources(i, sources)), prefs.sort);
-    return (_jsxs("div", { className: "mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl", children: [_jsxs("header", { className: "flex flex-wrap items-center gap-md", children: [_jsx("button", { onClick: () => setView({ kind: 'tab', tab: 'places' }), className: "text-[48px] leading-none font-black tracking-[-2px]", "aria-label": "Q home", children: "Q" }), _jsx("form", { className: "order-last basis-full tablet:order-none tablet:basis-auto tablet:flex-1", role: "search", onSubmit: (e) => { e.preventDefault(); if (query.trim())
+    return (_jsxs("div", { className: "mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl", children: [_jsxs("header", { className: "flex flex-wrap items-center gap-md", children: [_jsx("button", { onClick: () => setView({ kind: 'tab', tab: 'places' }), className: "leading-none", "aria-label": "Q home", children: _jsx(Logo, { size: 36 }) }), _jsx("form", { className: "order-last basis-full tablet:order-none tablet:basis-auto tablet:flex-1", role: "search", onSubmit: (e) => { e.preventDefault(); if (query.trim())
                             setView({ kind: 'search', q: query.trim() }); }, children: _jsx("input", { value: query, onChange: (e) => setQuery(e.target.value), placeholder: "Search titles, places, tags, captions", "aria-label": "Search", className: "h-10 w-full rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]" }) }), _jsx("button", { onClick: () => setView({ kind: 'add' }), "aria-current": view.kind === 'add' ? 'page' : undefined, className: "ml-auto h-8 rounded-sm bg-[var(--fg)] px-md text-sm font-medium text-[var(--ground)] tablet:ml-0", children: "Add" }), _jsx("button", { onClick: () => setView({ kind: 'settings' }), className: "text-sm text-[var(--fg-2)] underline underline-offset-4", children: "Settings" }), _jsx("button", { onClick: () => supabase.auth.signOut(), className: "text-sm text-[var(--fg-2)] underline underline-offset-4", children: "Sign out" })] }), _jsx("nav", { "aria-label": "Tabs", className: "-mx-md overflow-x-auto px-md", children: _jsx("ul", { className: "flex gap-lg whitespace-nowrap", children: TABS.map((t) => {
                         const active = view.kind === 'tab' && view.tab === t.id;
                         return (_jsx("li", { children: _jsx("button", { onClick: () => setView({ kind: 'tab', tab: t.id }), "aria-current": active ? 'page' : undefined, className: `pb-xs text-lg transition-colors duration-200 ${active ? 'border-b-2 border-[var(--label)] font-medium' : 'text-[var(--fg-2)] hover:text-[var(--fg)]'}`, children: t.label }) }, t.id));
