@@ -13,6 +13,13 @@ export function LogoSpinner({ size = 48, label = 'Loading', className = '' }) {
     const slow = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     return (_jsxs("svg", { role: "img", "aria-label": label, viewBox: "-20 -20 140 140", height: size, width: size, className: className, fill: "none", stroke: "currentColor", strokeWidth: stroke, children: [_jsx("circle", { cx: "50", cy: "50", r: 50 - stroke / 2 }), _jsx("line", { x1: "50", y1: "68", x2: "50", y2: "118", children: _jsx("animateTransform", { attributeName: "transform", type: "rotate", from: "0 50 50", to: "360 50 50", dur: slow ? '6s' : '1.6s', repeatCount: "indefinite", calcMode: "spline", keyTimes: "0;1", keySplines: "0.6 0 0.4 1" }) })] }));
 }
+// Pull-to-refresh version: the same box as LogoSpinner, with the stroke turned by hand.
+// progress 0..1 sweeps the stroke once around the ring, so a full pull lands it back at the bottom.
+export function LogoPull({ size = 48, progress, className = '' }) {
+    const stroke = 14;
+    const turn = Math.max(0, Math.min(1, progress)) * 360;
+    return (_jsxs("svg", { "aria-hidden": "true", viewBox: "-20 -20 140 140", height: size, width: size, className: className, fill: "none", stroke: "currentColor", strokeWidth: stroke, children: [_jsx("circle", { cx: "50", cy: "50", r: 50 - stroke / 2 }), _jsx("line", { x1: "50", y1: "68", x2: "50", y2: "118", transform: `rotate(${turn} 50 50)` })] }));
+}
 // The Q as a letter in running text, drawn with the mark's own proportions (see Logo): the ring at cap height,
 // and a stroke half the ring's height, centred on the ring's bottom curve so the two read as a plus.
 // Only the stroke weight changes, to sit with the text around it.

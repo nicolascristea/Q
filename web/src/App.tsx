@@ -20,6 +20,7 @@ import { SendToQ } from './components/SendToQ';
 import { Help } from './components/Help';
 import { Services } from './components/Services';
 import { Logo, LogoSpinner } from './components/Logo';
+import { PullToRefresh } from './components/PullToRefresh';
 import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
 
@@ -172,7 +173,10 @@ export default function App() {
   const sorted = sortItems(inScope, prefs.sort);
   // Done items stay on the To do list, below everything still to do.
   const items = [...sorted.filter((i) => i.status !== 'done'), ...sorted.filter((i) => i.status === 'done')];
+  // Pull down on a phone to fetch the list again, so catches filed since the page opened show up.
+  const refresh = () => Promise.all([load(), groupsApi.list().then((r) => setGroups(r.groups)).catch(() => {})]);
   return (
+    <PullToRefresh onRefresh={refresh} enabled={(view.kind === 'tab' || view.kind === 'search') && !open}>
     <div className="mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl">
       <header className="flex flex-wrap items-center gap-md">
         <button onClick={() => setView({ kind: 'tab', tab: 'places' })} className="leading-none" aria-label="Q home"><Logo size={36} /></button>
@@ -271,5 +275,6 @@ export default function App() {
 
       {open && <ItemDetail id={open} onClose={() => setOpen(null)} onChanged={load} />}
     </div>
+    </PullToRefresh>
   );
 }
