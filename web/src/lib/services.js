@@ -3,25 +3,14 @@ export const COUNTRIES = [
     { id: 'au', label: 'Australia' }, { id: 'ie', label: 'Ireland' }, { id: 'de', label: 'Germany' }, { id: 'fr', label: 'France' },
 ];
 const enc = encodeURIComponent;
-// Only services with a stable web search address are listed. JustWatch covers the rest.
-export const VIDEO_SERVICES = [
-    { id: 'netflix', label: 'Netflix', url: (q) => `https://www.netflix.com/search?q=${enc(q)}` },
-    { id: 'prime', label: 'Prime Video', url: (q) => `https://www.amazon.com/s?k=${enc(q)}&i=instant-video` },
-    { id: 'youtube', label: 'YouTube', url: (q) => `https://www.youtube.com/results?search_query=${enc(q)}` },
-  { id: 'hbomax', label: 'HBO Max', url: (q) => `https://www.hbomax.com/search?q=${enc(q)}` },
-  { id: 'disney', label: 'Disney+', url: (q) => `https://www.disneyplus.com/search?q=${enc(q)}` },
-  { id: 'hulu', label: 'Hulu', url: (q) => `https://www.hulu.com/search?q=${enc(q)}` },
-  { id: 'peacock', label: 'Peacock', url: (q) => `https://www.peacocktv.com/search?q=${enc(q)}` },
-  { id: 'paramount', label: 'Paramount+', url: (q) => `https://www.paramountplus.com/search/?q=${enc(q)}` },
-  { id: 'appletv', label: 'Apple TV', url: (q, c) => `https://tv.apple.com/${c}/search?term=${enc(q)}` },
-];
+// Films and TV link only to IMDb and JustWatch, which covers every streaming service by region.
 export const MUSIC_SERVICES = [
     { id: 'spotify', label: 'Spotify', url: (q) => `https://open.spotify.com/search/${enc(q)}` },
     { id: 'tidal', label: 'Tidal', url: (q) => `https://tidal.com/search?q=${enc(q)}` },
     { id: 'apple', label: 'Apple Music', url: (q, c) => `https://music.apple.com/${c}/search?term=${enc(q)}` },
     { id: 'ytmusic', label: 'YouTube Music', url: (q) => `https://music.youtube.com/search?q=${enc(q)}` },
 ];
-export const DEFAULT_SERVICES = { country: 'us', video: ['netflix', 'prime'], music: ['spotify'], library: '', audible: true, amazon: true };
+export const DEFAULT_SERVICES = { country: 'us', music: ['spotify'], library: '', audible: true, amazon: true };
 const KEY = 'q.services';
 export function loadServices() {
     try {
@@ -52,8 +41,7 @@ export function mediaLinks(item, p) {
         const id = clean(item.imdb_id);
         const links = [
             { label: 'IMDb', href: /^tt\d+$/.test(id) ? `https://www.imdb.com/title/${id}/` : `https://www.imdb.com/find/?q=${enc(q)}&s=tt` },
-            { label: 'Where to stream', href: `https://www.justwatch.com/${country}/search?q=${enc(title)}` },
-            ...VIDEO_SERVICES.filter((s) => p.video.includes(s.id)).map((s) => ({ label: s.label, href: s.url(q, country) })),
+            { label: 'JustWatch', href: `https://www.justwatch.com/${country}/search?q=${enc(title)}` },
         ];
         return { title: 'Watch', links };
     }

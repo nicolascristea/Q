@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { COUNTRIES, MUSIC_SERVICES, VIDEO_SERVICES, loadServices, saveServices, validLibrary, type ServicePrefs } from '../lib/services';
+import { COUNTRIES, MUSIC_SERVICES, loadServices, saveServices, validLibrary, type ServicePrefs } from '../lib/services';
 
 // "My services": which apps Q links to for Watch, Listen and Read. Saved on this device.
 export function Services() {
   const [p, setP] = useState<ServicePrefs>(loadServices);
   const update = (next: ServicePrefs) => { setP(next); saveServices(next); };
-  const toggle = (key: 'video' | 'music', id: string) =>
+  const toggle = (key: 'music', id: string) =>
     update({ ...p, [key]: p[key].includes(id) ? p[key].filter((x) => x !== id) : [...p[key], id] });
   const label = 'text-sm tracking-[0.08em] uppercase text-[var(--label)]';
   const box = 'h-4 w-4 accent-[var(--fg)]';
@@ -13,25 +13,15 @@ export function Services() {
   return (
     <section className="flex max-w-[450px] flex-col gap-lg">
       <h2 className="text-[32px] font-light tracking-[-1px] tablet:text-[38px]">My services</h2>
-      <p className="text-[var(--fg-2)]">Pick where Q should send you to watch, listen or read. Saved on this device.</p>
+      <p className="text-[var(--fg-2)]">Pick where Q should send you to listen or read. Films and TV link to IMDb and JustWatch. Saved on this device.</p>
 
       <label className="flex flex-col gap-sm">
-        <span className={label}>Streaming region</span>
+        <span className={label}>JustWatch region</span>
         <select value={p.country} onChange={(e) => update({ ...p, country: e.target.value })}
           className="h-10 rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none">
           {COUNTRIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
         </select>
       </label>
-
-      <fieldset className="flex flex-col gap-xs">
-        <legend className={`${label} mb-sm`}>Watch on</legend>
-        {VIDEO_SERVICES.map((s) => (
-          <label key={s.id} className="flex cursor-pointer items-center gap-sm py-[2px]">
-            <input type="checkbox" checked={p.video.includes(s.id)} onChange={() => toggle('video', s.id)} className={box} />{s.label}
-          </label>
-        ))}
-        <p className="text-sm text-[var(--fg-2)]">IMDb and JustWatch (every service in your region) always show.</p>
-      </fieldset>
 
       <fieldset className="flex flex-col gap-xs">
         <legend className={`${label} mb-sm`}>Listen on</legend>
