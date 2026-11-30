@@ -22,12 +22,12 @@ type Builder = (q: string, country: string) => string;
 // Films and TV link only to IMDb and JustWatch, which covers every streaming service by region.
 export const MUSIC_SERVICES: { id: string; label: string; url: Builder }[] = [
   { id: 'spotify', label: 'Spotify', url: (q) => `https://open.spotify.com/search/${enc(q)}` },
-  { id: 'tidal', label: 'Tidal', url: (q) => `https://tidal.com/search?q=${enc(q)}` },
+  { id: 'tidal', label: 'Tidal', url: (q) => `https://listen.tidal.com/search?q=${enc(q)}` },
   { id: 'apple', label: 'Apple Music', url: (q, c) => `https://music.apple.com/${c}/search?term=${enc(q)}` },
   { id: 'ytmusic', label: 'YouTube Music', url: (q) => `https://music.youtube.com/search?q=${enc(q)}` },
 ];
 
-export const DEFAULT_SERVICES: ServicePrefs = { country: 'us', music: ['spotify'], library: '', audible: true, amazon: true };
+export const DEFAULT_SERVICES: ServicePrefs = { country: 'us', music: ['spotify', 'tidal'], library: '', audible: true, amazon: true };
 const KEY = 'q.services';
 
 export function loadServices(): ServicePrefs {
