@@ -3,7 +3,7 @@ import type { Sources } from '../lib/queue';
 import { Check, Popover } from './Popover';
 
 const STATUSES: { id: Item['status']; label: string }[] = [
-  { id: 'to_do', label: 'to do' }, { id: 'done', label: 'done' }, { id: 'dismissed', label: 'deleted' },
+  { id: 'to_do', label: 'to do' }, { id: 'done', label: 'done' }, { id: 'dismissed', label: 'skipped or deleted' },
 ];
 const link = 'font-medium text-[var(--fg)] underline decoration-1 underline-offset-4 hover:decoration-2';
 

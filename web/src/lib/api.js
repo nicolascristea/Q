@@ -17,6 +17,7 @@ export const api = {
     search: (q) => call(`/search?q=${encodeURIComponent(q)}`),
     item: (id) => call(`/items/${id}`),
     setStatus: (id, status) => call(`/items/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
+    remove: (id) => call(`/items/${id}/delete`, { method: 'POST', body: '{}' }),
     setLocation: (id, lat, lng) => call(`/items/${id}/location`, { method: 'POST', body: JSON.stringify({ lat, lng }) }),
     setKind: (id, kind) => call(`/items/${id}/kind`, { method: 'POST', body: JSON.stringify({ kind }) }),
     setTags: (id, tags) => call(`/items/${id}/tags`, { method: 'POST', body: JSON.stringify({ tags }) }),

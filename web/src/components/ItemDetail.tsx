@@ -67,13 +67,12 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                   {item.in_library ? 'In Design Library' : 'Send to Design Library'}
                 </button>
               )}
-              {/* Delete takes it off your lists (status 'dismissed'); it stays restorable from Showing deleted. */}
+              {/* Whoever added it can Delete (off their lists and out of their groups); everyone else can Skip (off their own lists).
+                  Both are restorable from Showing … skipped or deleted. */}
               {item.status === 'dismissed'
                 ? <button onClick={() => act(() => api.setStatus(item.id, 'to_do'))} className="h-9 rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">Restore</button>
-                : item.added_by_me && (
-                  <button onClick={() => act(async () => { await api.setStatus(item.id, 'dismissed'); dialog.current?.close(); })}
-                    className="h-9 rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">Delete</button>
-                )}
+                : <button onClick={() => act(async () => { await (item.added_by_me ? api.remove(item.id) : api.setStatus(item.id, 'dismissed')); dialog.current?.close(); })}
+                    className="h-9 rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">{item.added_by_me ? 'Delete' : 'Skip'}</button>}
             </div>
             <MediaLinks item={item} />
             {links.length > 0 && (
