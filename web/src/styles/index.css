@@ -74,6 +74,8 @@
 [data-page="content"] { --ground: var(--color-charcoal); --label: var(--color-green); }
 
 html, body, #root { min-height: 100%; }
+/* The app does its own pull to refresh (PullToRefresh), so the browser's reload-on-pull stays off. */
+html, body { overscroll-behavior-y: contain; }
 body {
   margin: 0;
   font-family: var(--font-sans);
