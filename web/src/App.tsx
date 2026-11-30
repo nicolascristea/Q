@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
-import { api, groups as groupsApi, type Item, type PileResponse } from './lib/api';
+import { api, account, groups as groupsApi, type Home, type Item, type PileResponse } from './lib/api';
 import { inSources, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
 import { QueueControls } from './components/QueueControls';
 import { TABS, type TabId } from './lib/tabs';
@@ -15,6 +15,8 @@ import { SendToQ } from './components/SendToQ';
 import { Services } from './components/Services';
 import { Logo, LogoSpinner } from './components/Logo';
 import { TagChips } from './components/TagChips';
+import { DistanceFilter } from './components/DistanceFilter';
+import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
 
 type View = { kind: 'tab'; tab: TabId } | { kind: 'search'; q: string } | { kind: 'settings' } | { kind: 'add' };
 
@@ -40,6 +42,10 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [tag, setTag] = useState<string | null>(null);
+  const [homes, setHomes] = useState<Home[]>([]);
+  const [here, setHere] = useState<Point | null>(null);
+  const [distance, setDistance] = useState(loadDistance);
+  const updateDistance = (d: DistancePrefs) => { setDistance(d); saveDistance(d); };
   const [prefs, setPrefs] = useState(loadPrefs);
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
   const updatePrefs = (p: { sources: Sources; sort: Sort }) => { setPrefs(p); savePrefs(p); };
@@ -62,6 +68,8 @@ export default function App() {
   }, [session, view, status]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (session) groupsApi.list().then((r) => setGroups(r.groups)).catch(() => setGroups([])); }, [session, view.kind]);
+
+  useEffect(() => { if (session) account.me().then((m) => setHomes(m.homes)).catch(() => setHomes([])); }, [session, view.kind]);
 
   // A tag filter belongs to one list; clear it when you move to another tab or search.
   const viewKey = view.kind === 'tab' ? view.tab : view.kind === 'search' ? `q:${view.q}` : view.kind;
@@ -118,7 +126,15 @@ export default function App() {
 
   // Drop selections for groups you're no longer in, then filter and sort on this device.
   const sources = prefs.sources.filter((s) => s === 'mine' || groups.some((g) => g.id === s));
-  const inScope = (data?.items ?? []).filter((i) => inSources(i, sources));
+  const inSource = (data?.items ?? []).filter((i) => inSources(i, sources));
+  // Distance applies only once a radius is chosen; items with no known position are left out then.
+  const radius = distance.radius;
+  const originOk = distance.origin !== 'here' || here !== null;
+  const nearby = radius != null && originOk
+    ? inSource.filter((i) => { const d = distanceTo(i, distance.origin, homes, here); return d != null && d <= radius; })
+    : inSource;
+  const noPosition = radius != null && originOk ? inSource.filter((i) => distanceTo(i, distance.origin, homes, here) == null).length : 0;
+  const inScope = nearby;
   // If the chosen tag no longer exists in this list (e.g. after a source change), show everything.
   const activeTag = tag && inScope.some((i) => i.tags.includes(tag)) ? tag : null;
   const items = sortItems(activeTag ? inScope.filter((i) => i.tags.includes(activeTag)) : inScope, prefs.sort);
@@ -167,7 +183,11 @@ export default function App() {
               </select>
             </label>
           )}
+          <DistanceFilter homes={homes} value={distance} onChange={updateDistance} onHere={setHere} />
         </div>
+      )}
+      {(view.kind === 'tab' || view.kind === 'search') && noPosition > 0 && (
+        <p className="-mt-md text-sm text-[var(--fg-2)]">{noPosition} without a known location hidden while a distance is set.</p>
       )}
 
       {(view.kind === 'tab' || view.kind === 'search') && <TagChips items={inScope} selected={activeTag} onSelect={setTag} />}
