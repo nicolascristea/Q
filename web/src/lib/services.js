@@ -8,6 +8,11 @@ export const VIDEO_SERVICES = [
     { id: 'netflix', label: 'Netflix', url: (q) => `https://www.netflix.com/search?q=${enc(q)}` },
     { id: 'prime', label: 'Prime Video', url: (q) => `https://www.amazon.com/s?k=${enc(q)}&i=instant-video` },
     { id: 'youtube', label: 'YouTube', url: (q) => `https://www.youtube.com/results?search_query=${enc(q)}` },
+  { id: 'hbomax', label: 'HBO Max', url: (q) => `https://www.hbomax.com/search?q=${enc(q)}` },
+  { id: 'disney', label: 'Disney+', url: (q) => `https://www.disneyplus.com/search?q=${enc(q)}` },
+  { id: 'hulu', label: 'Hulu', url: (q) => `https://www.hulu.com/search?q=${enc(q)}` },
+  { id: 'peacock', label: 'Peacock', url: (q) => `https://www.peacocktv.com/search?q=${enc(q)}` },
+  { id: 'paramount', label: 'Paramount+', url: (q) => `https://www.paramountplus.com/search/?q=${enc(q)}` },
   { id: 'appletv', label: 'Apple TV', url: (q, c) => `https://tv.apple.com/${c}/search?term=${enc(q)}` },
 ];
 export const MUSIC_SERVICES = [
