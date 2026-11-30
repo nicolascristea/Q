@@ -3,7 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
 import { api, account, groups as groupsApi, type Home, type Me, type Item, type PileResponse } from './lib/api';
 import { facetLabel, facets, inSources, SORTS, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
-import { FilterMenu, tagCounts } from './components/FilterMenu';
+import { FilterMenu } from './components/FilterMenu';
 import { ShowingLine } from './components/ShowingLine';
 import { Onboarding } from './components/Onboarding';
 import { EventCalendar } from './components/EventCalendar';
@@ -46,7 +46,6 @@ export default function App() {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<string | null>(null);
-  const [pickedTags, setPickedTags] = useState<string[]>([]);
   const [homes, setHomes] = useState<Home[]>([]);
   const [me, setMe] = useState<Me | null>(null);
   const [here, setHere] = useState<Point | null>(null);
@@ -93,9 +92,9 @@ export default function App() {
   }, [session]);
   useEffect(() => { loadMe(); }, [loadMe, view.kind]);
 
-  // A tag filter belongs to one list; clear it when you move to another tab or search.
+  // A type filter belongs to one list; clear it when you move to another tab or search.
   const viewKey = view.kind === 'tab' ? view.tab : view.kind === 'search' ? `q:${view.q}` : view.kind;
-  useEffect(() => { setPickedTags([]); setPickedTypes([]); }, [viewKey]);
+  useEffect(() => { setPickedTypes([]); }, [viewKey]);
 
   const page = view.kind === 'tab' ? view.tab : 'default';
   useEffect(() => { document.body.dataset.page = page; }, [page]);
@@ -109,9 +108,9 @@ export default function App() {
   const email = session.user.email ?? '';
   const fullName = [me?.member.first_name, me?.member.last_name].filter(Boolean).join(' ') || me?.member.display_name || email;
 
-  // Tapping a tag on a card adds it to the filter (or takes it off).
-  const flipTag = (t: string) => setPickedTags((p) => (p.includes(t) ? p.filter((x) => x !== t) : [...p, t]));
-  const card = (i: Item) => <ItemCard key={i.id} item={i} onOpen={() => setOpen(i.id)} onTag={flipTag} />;
+  // Tapping a tag on a card searches for it (search covers tags).
+  const searchTag = (t: string) => { setQuery(t); setView({ kind: 'search', q: t }); };
+  const card = (i: Item) => <ItemCard key={i.id} item={i} onOpen={() => setOpen(i.id)} onTag={searchTag} />;
   const grid = (items: Item[]) => (
     <div className="grid grid-cols-1 gap-md min-[400px]:grid-cols-2 tablet:grid-cols-3 desktop:grid-cols-4">{items.map(card)}</div>
   );
@@ -170,9 +169,7 @@ export default function App() {
   // Ticked values that no longer exist in this list (e.g. after a source change) are ignored.
   const activeTypes = pickedTypes.filter((t) => typeCounts.has(t));
   const inScope = activeTypes.length ? nearby.filter((i) => facets(i, tabId).some((f) => activeTypes.includes(f))) : nearby;
-  const tags = tagCounts(inScope);
-  const activeTags = pickedTags.filter((t) => tags.some((x) => x.value === t));
-  const sorted = sortItems(activeTags.length ? inScope.filter((i) => i.tags.some((t) => activeTags.includes(t))) : inScope, prefs.sort);
+  const sorted = sortItems(inScope, prefs.sort);
   // Done items stay on the To do list, below everything still to do.
   const items = [...sorted.filter((i) => i.status !== 'done'), ...sorted.filter((i) => i.status === 'done')];
   return (
@@ -210,10 +207,10 @@ export default function App() {
       </nav>
 
       {(view.kind === 'tab' || view.kind === 'search') && (
-        <div className="flex flex-col gap-sm">
+        // Same gap above the Showing line as below it (gap-xl here and in the page column).
+        <div className="flex flex-col gap-xl">
           <div className="flex flex-wrap items-center gap-sm">
-            <FilterMenu types={types} typeHeading={tabId === 'products' ? 'Topic' : 'Type'} tags={tags}
-              pickedTypes={activeTypes} pickedTags={activeTags} onTypes={setPickedTypes} onTags={setPickedTags} />
+            <FilterMenu types={types} heading={tabId === 'products' ? 'Topic' : 'Type'} picked={activeTypes} onChange={setPickedTypes} />
             <DistanceFilter homes={homes} value={distance} onChange={updateDistance} onHere={setHere} />
             <label className="ml-auto flex h-8 items-center gap-xs rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">
               <span className="hidden text-[var(--fg-2)] tablet:inline">Sort</span>
@@ -222,19 +219,21 @@ export default function App() {
               </select>
             </label>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-sm">
-            <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}
-              status={view.kind === 'tab' ? status : null} onStatus={setStatus} count={items.length} />
-            {view.kind === 'tab' && view.tab === 'events' && (
-              <div role="group" aria-label="Show events as" className="flex rounded-sm text-sm ring-1 ring-[var(--fg-2)]">
-                {(['list', 'calendar'] as const).map((v) => (
-                  <button key={v} onClick={() => pickEventView(v)} aria-pressed={eventView === v}
-                    className={`h-8 rounded-sm px-md capitalize ${eventView === v ? 'bg-[var(--fg)] font-medium text-[var(--ground)]' : ''}`}>{v}</button>
-                ))}
-              </div>
-            )}
+          <div className="flex flex-col gap-sm">
+            <div className="flex flex-wrap items-center justify-between gap-sm">
+              <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}
+                status={view.kind === 'tab' ? status : null} onStatus={setStatus} count={items.length} />
+              {view.kind === 'tab' && view.tab === 'events' && (
+                <div role="group" aria-label="Show events as" className="flex rounded-sm text-sm ring-1 ring-[var(--fg-2)]">
+                  {(['list', 'calendar'] as const).map((v) => (
+                    <button key={v} onClick={() => pickEventView(v)} aria-pressed={eventView === v}
+                      className={`h-8 rounded-sm px-md capitalize ${eventView === v ? 'bg-[var(--fg)] font-medium text-[var(--ground)]' : ''}`}>{v}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {noPosition > 0 && <p className="text-sm text-[var(--fg-2)]">{noPosition} without a known location hidden while a distance is set.</p>}
           </div>
-          {noPosition > 0 && <p className="text-sm text-[var(--fg-2)]">{noPosition} without a known location hidden while a distance is set.</p>}
         </div>
       )}
 
