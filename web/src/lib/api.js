@@ -37,6 +37,7 @@ export const account = {
     addHome: (label, address) => call('/homes', { method: 'POST', body: JSON.stringify({ label, address }) }),
     removeHome: (id) => call(`/homes/${id}/delete`, { method: 'POST' }),
     setSharing: (group_id) => call('/me/sharing', { method: 'POST', body: JSON.stringify({ group_id }) }),
+    saveProfile: (p) => call('/me/profile', { method: 'POST', body: JSON.stringify(p) }),
 };
 export const API_BASE = BASE;
 export const inputs = {

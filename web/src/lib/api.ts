@@ -57,12 +57,14 @@ export const groups = {
 };
 
 export type Home = { id: string; label: string; lat: number; lng: number };
-export type Me = { member: { display_name: string | null; local_miles: number; road_trip_miles: number; share_group_id: string | null }; homes: Home[]; groups: { id: string; name: string; role: string }[] };
+export type Me = { member: { display_name: string | null; first_name: string | null; last_name: string | null; onboarded_at: string | null; local_miles: number; road_trip_miles: number; share_group_id: string | null }; homes: Home[]; groups: { id: string; name: string; role: string }[] };
 export const account = {
   me: () => call<Me>('/me'),
   addHome: (label: string, address: string) => call<{ home: Home; matched: string }>('/homes', { method: 'POST', body: JSON.stringify({ label, address }) }),
   removeHome: (id: string) => call(`/homes/${id}/delete`, { method: 'POST' }),
   setSharing: (group_id: string | null) => call('/me/sharing', { method: 'POST', body: JSON.stringify({ group_id }) }),
+  saveProfile: (p: { first_name: string; last_name?: string; location?: string }) =>
+    call<{ ok: true; home: Home | null; location_found: boolean | null }>('/me/profile', { method: 'POST', body: JSON.stringify(p) }),
 };
 
 export type Capture = {

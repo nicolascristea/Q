@@ -5,6 +5,8 @@ import { api, account, groups as groupsApi } from './lib/api';
 import { facetLabel, facets, inSources, SORTS, loadPrefs, savePrefs, sortItems } from './lib/queue';
 import { FilterMenu, tagCounts } from './components/FilterMenu';
 import { ShowingLine } from './components/ShowingLine';
+import { Onboarding } from './components/Onboarding';
+import { AddButton, Avatar, initials, SettingsButton } from './components/TopBarIcons';
 import { TABS } from './lib/tabs';
 import { SignIn } from './components/SignIn';
 import { ItemCard } from './components/ItemCard';
@@ -39,6 +41,7 @@ export default function App() {
     const [open, setOpen] = useState(null);
     const [pickedTags, setPickedTags] = useState([]);
     const [homes, setHomes] = useState([]);
+    const [me, setMe] = useState(null);
     const [here, setHere] = useState(null);
     const [distance, setDistance] = useState(loadDistance);
     const updateDistance = (d) => { setDistance(d); saveDistance(d); };
@@ -66,8 +69,11 @@ export default function App() {
     useEffect(() => { load(); }, [load]);
     useEffect(() => { if (session)
         groupsApi.list().then((r) => setGroups(r.groups)).catch(() => setGroups([])); }, [session, view.kind]);
-    useEffect(() => { if (session)
-        account.me().then((m) => setHomes(m.homes)).catch(() => setHomes([])); }, [session, view.kind]);
+    const loadMe = useCallback(() => {
+        if (session)
+            account.me().then((m) => { setMe(m); setHomes(m.homes); }).catch(() => setHomes([]));
+    }, [session]);
+    useEffect(() => { loadMe(); }, [loadMe, view.kind]);
     // A tag filter belongs to one list; clear it when you move to another tab or search.
     const viewKey = view.kind === 'tab' ? view.tab : view.kind === 'search' ? `q:${view.q}` : view.kind;
     useEffect(() => { setPickedTags([]); setPickedTypes([]); }, [viewKey]);
@@ -77,6 +83,12 @@ export default function App() {
         return _jsx("main", { className: "flex min-h-screen items-center justify-center", children: _jsx(LogoSpinner, { size: 64 }) });
     if (!session)
         return _jsx(SignIn, {});
+    // First run. (An older API that doesn't send onboarded_at never triggers it.)
+    if (me && me.member.onboarded_at === null) {
+        return _jsx(Onboarding, { initial: { first: me.member.first_name ?? '', last: me.member.last_name ?? '' }, onDone: loadMe });
+    }
+    const email = session.user.email ?? '';
+    const fullName = [me?.member.first_name, me?.member.last_name].filter(Boolean).join(' ') || me?.member.display_name || email;
     // Tapping a tag on a card adds it to the filter (or takes it off).
     const flipTag = (t) => setPickedTags((p) => (p.includes(t) ? p.filter((x) => x !== t) : [...p, t]));
     const card = (i) => _jsx(ItemCard, { item: i, onOpen: () => setOpen(i.id), onTag: flipTag }, i.id);
@@ -135,7 +147,7 @@ export default function App() {
     // Done items stay on the To do list, below everything still to do.
     const items = [...sorted.filter((i) => i.status !== 'done'), ...sorted.filter((i) => i.status === 'done')];
     return (_jsxs("div", { className: "mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl", children: [_jsxs("header", { className: "flex flex-wrap items-center gap-md", children: [_jsx("button", { onClick: () => setView({ kind: 'tab', tab: 'places' }), className: "leading-none", "aria-label": "Q home", children: _jsx(Logo, { size: 36 }) }), _jsx("form", { className: "order-last basis-full tablet:order-none tablet:basis-auto tablet:flex-1", role: "search", onSubmit: (e) => { e.preventDefault(); if (query.trim())
-                            setView({ kind: 'search', q: query.trim() }); }, children: _jsx("input", { value: query, onChange: (e) => setQuery(e.target.value), placeholder: "Search titles, places, tags, captions", "aria-label": "Search", className: "h-10 w-full rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]" }) }), _jsx("button", { onClick: () => setView({ kind: 'add' }), "aria-current": view.kind === 'add' ? 'page' : undefined, className: "ml-auto h-8 rounded-sm bg-[var(--fg)] px-md text-sm font-medium text-[var(--ground)] tablet:ml-0", children: "Add" }), _jsx("button", { onClick: () => setView({ kind: 'settings' }), className: "text-sm text-[var(--fg-2)] underline underline-offset-4", children: "Settings" }), _jsx("button", { onClick: () => supabase.auth.signOut(), className: "text-sm text-[var(--fg-2)] underline underline-offset-4", children: "Sign out" })] }), _jsx("nav", { "aria-label": "Tabs", className: "-mx-md overflow-x-auto px-md", children: _jsx("ul", { className: "flex gap-lg whitespace-nowrap", children: TABS.map((t) => {
+                            setView({ kind: 'search', q: query.trim() }); }, children: _jsx("input", { value: query, onChange: (e) => setQuery(e.target.value), placeholder: "Search titles, places, tags, captions", "aria-label": "Search", className: "h-10 w-full rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]" }) }), _jsxs("div", { className: "ml-auto flex items-center gap-xs tablet:ml-0", children: [_jsx(AddButton, { onClick: () => setView({ kind: 'add' }), current: view.kind === 'add' }), _jsx(SettingsButton, { onClick: () => setView({ kind: 'settings' }), current: view.kind === 'settings' }), _jsx("span", { className: "ml-xs", children: _jsx(Avatar, { text: initials(me?.member.first_name, me?.member.last_name, me?.member.display_name || email), name: fullName, email: email, onSettings: () => setView({ kind: 'settings' }), onSignOut: () => supabase.auth.signOut() }) })] })] }), _jsx("nav", { "aria-label": "Tabs", className: "-mx-md overflow-x-auto px-md", children: _jsx("ul", { className: "flex gap-lg whitespace-nowrap", children: TABS.map((t) => {
                         const active = view.kind === 'tab' && view.tab === t.id;
                         return (_jsx("li", { children: _jsx("button", { onClick: () => setView({ kind: 'tab', tab: t.id }), "aria-current": active ? 'page' : undefined, className: `pb-xs text-lg transition-colors duration-200 ${active ? 'border-b-2 border-[var(--label)] font-medium' : 'text-[var(--fg-2)] hover:text-[var(--fg)]'}`, children: t.label }) }, t.id));
                     }) }) }), (view.kind === 'tab' || view.kind === 'search') && (_jsxs("div", { className: "flex flex-col gap-sm", children: [_jsxs("div", { className: "flex flex-wrap items-center gap-sm", children: [_jsx(FilterMenu, { types: types, typeHeading: tabId === 'products' ? 'Topic' : 'Type', tags: tags, pickedTypes: activeTypes, pickedTags: activeTags, onTypes: setPickedTypes, onTags: setPickedTags }), _jsx(DistanceFilter, { homes: homes, value: distance, onChange: updateDistance, onHere: setHere }), _jsxs("label", { className: "ml-auto flex h-8 items-center gap-xs rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]", children: [_jsx("span", { className: "hidden text-[var(--fg-2)] tablet:inline", children: "Sort" }), _jsx("select", { "aria-label": "Sort", value: prefs.sort, onChange: (e) => updatePrefs({ ...prefs, sort: e.target.value }), className: "bg-transparent font-medium outline-none", children: SORTS.map((o) => _jsx("option", { value: o.id, children: o.label }, o.id)) })] })] }), _jsx(ShowingLine, { groups: groups, sources: sources, onSources: (next) => updatePrefs({ ...prefs, sources: next }), status: view.kind === 'tab' ? status : null, onStatus: setStatus, count: items.length }), noPosition > 0 && _jsxs("p", { className: "text-sm text-[var(--fg-2)]", children: [noPosition, " without a known location hidden while a distance is set."] })] })), error && _jsx("p", { role: "alert", className: "rounded-sm bg-[var(--panel)] p-md", children: error }), _jsxs("main", { className: "flex flex-col gap-xl", children: [view.kind === 'settings' && _jsxs(_Fragment, { children: [_jsx(Groups, {}), _jsx(Settings, {}), _jsx(Services, {}), _jsx(SendToQ, {})] }), view.kind === 'add' && _jsx(Add, { fromShare: fromShare }), view.kind === 'search' && (_jsxs(_Fragment, { children: [_jsxs("h2", { className: "text-[32px] font-light tracking-[-1px]", children: [items.length, " ", items.length === 1 ? 'result' : 'results', " for \u201C", view.q, "\u201D"] }), TABS.filter((t) => items.some((i) => i.tab === t.id)).map((t) => (_jsxs("section", { className: "flex flex-col gap-md", children: [_jsx("h3", { className: "text-sm tracking-[0.08em] uppercase text-[var(--label)]", children: t.label }), grid(items.filter((i) => i.tab === t.id))] }, t.id)))] })), view.kind === 'tab' && data && (items.length === 0
