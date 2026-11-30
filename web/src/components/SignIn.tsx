@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { Logo } from './Logo';
 
 const REQUEST_ACCESS_EMAIL = 'nick@selflux.com';
 
@@ -21,8 +22,8 @@ export function SignIn() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-[450px] flex-col justify-center px-md tablet:px-lg">
-      <h1 className="text-[84px] leading-none font-black tracking-[-2px]">Q</h1>
-      <p className="mt-sm text-lg text-[var(--fg-2)]">Everything you meant to watch, visit, read and try.</p>
+      <h1 className="flex justify-center"><Logo size={84} /></h1>
+      <p className="mt-md text-center text-lg text-[var(--fg-2)]">Everything you meant to watch, visit, read and try.</p>
       {state === 'sent' ? (
         <p className="mt-xl text-lg" role="status">Check {email} for a sign-in link.</p>
       ) : (

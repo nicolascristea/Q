@@ -13,6 +13,7 @@ import { Groups } from './components/Groups';
 import { Add } from './components/Add';
 import { SendToQ } from './components/SendToQ';
 import { Services } from './components/Services';
+import { Logo } from './components/Logo';
 
 type View = { kind: 'tab'; tab: TabId } | { kind: 'search'; q: string } | { kind: 'settings' } | { kind: 'add' };
 
@@ -115,7 +116,7 @@ export default function App() {
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl">
       <header className="flex flex-wrap items-center gap-md">
-        <button onClick={() => setView({ kind: 'tab', tab: 'places' })} className="text-[48px] leading-none font-black tracking-[-2px]" aria-label="Q home">Q</button>
+        <button onClick={() => setView({ kind: 'tab', tab: 'places' })} className="leading-none" aria-label="Q home"><Logo size={36} /></button>
         <form className="order-last basis-full tablet:order-none tablet:basis-auto tablet:flex-1" role="search"
           onSubmit={(e) => { e.preventDefault(); if (query.trim()) setView({ kind: 'search', q: query.trim() }); }}>
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search titles, places, tags, captions" aria-label="Search"
