@@ -56,7 +56,7 @@ export function AddSheet({ origin, fromShare, onClose }) {
         if (!fromShare)
             return;
         takeShared().then((s) => { if (!s)
-            return; setFiles(s.files); setLink(s.text); history.replaceState(null, '', '/'); });
+            return; setFiles(s.files); setLink(s.text); history.replaceState(history.state, '', `/${location.hash}`); });
     }, [fromShare]);
     const close = () => { setClosing(true); setTimeout(onClose, 380); };
     async function send(e) {

@@ -52,7 +52,7 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
   // Something shared from another app (Android share sheet) arrives here with its files and link filled in.
   useEffect(() => {
     if (!fromShare) return;
-    takeShared().then((s) => { if (!s) return; setFiles(s.files); setLink(s.text); history.replaceState(null, '', '/'); });
+    takeShared().then((s) => { if (!s) return; setFiles(s.files); setLink(s.text); history.replaceState(history.state, '', `/${location.hash}`); });
   }, [fromShare]);
   const close = () => { setClosing(true); setTimeout(onClose, 380); };
 
