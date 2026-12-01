@@ -400,7 +400,7 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
     write();
     if (!Array.isArray(body.order)) throw new HttpError(400, 'order must be an array of tab ids');
     const order = [...new Set(body.order.map(String))].filter((id) => (TABS as readonly string[]).includes(id));
-    await sql`update catch.members set tab_order = ${order} where user_id = ${caller.userId}`;
+    await sql`update catch.members set tab_order = ${sql.array(order as string[])} where user_id = ${caller.userId}`;
     return { ok: true, tab_order: order };
   }
 
