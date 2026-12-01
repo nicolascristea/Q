@@ -29,6 +29,8 @@ import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance } from './lib/distance';
 import { countryOf } from './lib/country';
 import { when } from './lib/when';
+// Travel's country filter files things with no country it can read under this.
+const ELSEWHERE = '_elsewhere';
 import { current, HOME, push, readHash, replace, samePage } from './lib/nav';
 // Distance only means something for things you go to.
 const NEAR_TABS = ['places', 'events'];
@@ -96,6 +98,7 @@ export default function App() {
     const [prefs, setPrefs] = useState(loadPrefs);
     const [groups, setGroups] = useState([]);
     const [pickedTypes, setPickedTypes] = useState([]);
+    const [pickedCountries, setPickedCountries] = useState([]);
     // Events can be read as a list or as a calendar of what's coming up. Remembered on this device.
     const [eventView, setEventView] = useState(() => {
         try {
@@ -110,6 +113,20 @@ export default function App() {
     }
     catch { /* private mode */ } };
     const updatePrefs = (p) => { setPrefs(p); savePrefs(p); };
+    // Travel opens on Recommended (road trips, then far away by country). Picking any other sort lays it out flat in that order.
+    const [travelSort, setTravelSort] = useState(() => {
+        try {
+            const v = localStorage.getItem('q-travel-sort');
+            return v && SORTS.some((o) => o.id === v) ? v : 'recommended';
+        }
+        catch {
+            return 'recommended';
+        }
+    });
+    const pickTravelSort = (v) => { setTravelSort(v); try {
+        localStorage.setItem('q-travel-sort', v);
+    }
+    catch { /* private mode */ } };
     // Every screen, detail, search and the Add sheet is a step in the browser history, so Back stays inside Q.
     const loc = { page: view, open, search: searchQ, adding: !!adding };
     const locRef = useRef(loc);
@@ -241,7 +258,7 @@ export default function App() {
     const viewKey = tabId ?? view.kind;
     const loading = listing && !error && loadedKey !== viewKey;
     const searchLoading = !!searchQ && !searchError && foundKey !== searchQ;
-    useEffect(() => { setPickedTypes([]); }, [viewKey]);
+    useEffect(() => { setPickedTypes([]); setPickedCountries([]); }, [viewKey]);
     // Sign-in, the welcome and the top-nav pages (Help, Shared Qs, Account) are slate; each tab has its own colour.
     const page = !session || me?.member.onboarded_at === null || !tabId ? 'account' : searchQ ? 'default' : tabId;
     useEffect(() => { document.body.dataset.page = page; }, [page]);
@@ -316,8 +333,29 @@ export default function App() {
         .map(([value, n]) => ({ value, label: facetLabel(value), n }));
     // Ticked values that no longer exist in this list (e.g. after a source change) are ignored.
     const activeTypes = pickedTypes.filter((t) => typeCounts.has(t));
-    const inScope = activeTypes.length ? nearby.filter((i) => facets(i, tabId).some((f) => activeTypes.includes(f))) : nearby;
-    const sorted = sortItems(inScope, prefs.sort);
+    const typed = activeTypes.length ? nearby.filter((i) => facets(i, tabId).some((f) => activeTypes.includes(f))) : nearby;
+    // Travel can also be narrowed by country: only countries something in the list is in, most first, Elsewhere last.
+    const onTravel = tabId === 'travel';
+    const countryCounts = new Map();
+    if (onTravel)
+        for (const i of typed) {
+            const c = countryOf(i) ?? ELSEWHERE;
+            countryCounts.set(c, (countryCounts.get(c) ?? 0) + 1);
+        }
+    const countries = [...countryCounts.entries()]
+        .sort((a, b) => Number(a[0] === ELSEWHERE) - Number(b[0] === ELSEWHERE) || b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([value, n]) => ({ value, label: value === ELSEWHERE ? 'Elsewhere' : value, n }));
+    const activeCountries = pickedCountries.filter((c) => countryCounts.has(c));
+    const inScope = onTravel && pickedCountries.includes('-') ? []
+        : onTravel && activeCountries.length ? typed.filter((i) => activeCountries.includes(countryOf(i) ?? ELSEWHERE)) : typed;
+    const sortOptions = onTravel ? [{ id: 'recommended', label: 'Recommended' }, ...SORTS] : SORTS;
+    const sortNow = onTravel ? travelSort : prefs.sort;
+    const pickSort = (v) => { if (onTravel)
+        pickTravelSort(v);
+    else
+        updatePrefs({ ...prefs, sort: v }); };
+    const sort = onTravel ? (travelSort === 'recommended' ? 'date' : travelSort) : prefs.sort;
+    const sorted = sortItems(inScope, sort);
     // Done and skipped things leave your own lists (they live in Account › Activity); search still finds them.
     const toDo = sorted.filter((i) => i.status === 'to_do');
     // Events that have already happened are hidden unless you ask for them (the toggle under the list/calendar switch).
@@ -327,7 +365,7 @@ export default function App() {
     const results = sortItems((found?.items ?? []).filter((i) => inSources(i, sources)), prefs.sort);
     // Pull down on a phone to fetch the list again, so catches filed since the page opened show up.
     // Clear every filter on this list: all types, any distance, every Q.
-    const showEverything = () => { setPickedTypes([]); setShowPast(true); if (near)
+    const showEverything = () => { setPickedTypes([]); setPickedCountries([]); setShowPast(true); if (near)
         updateDistance({ ...distance, radius: null }); updatePrefs({ ...prefs, sources: [] }); };
     const refresh = () => Promise.all([load(), groupsApi.list().then((r) => setGroups(r.groups)).catch(() => { })]);
     return (_jsxs(_Fragment, { children: [_jsx(PullToRefresh, { onRefresh: refresh, enabled: listing && !open && !searchQ, children: _jsxs("div", { className: `mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl ${listing ? 'pb-[140px]' : ''}`, children: [_jsxs("div", { className: listing ? 'sticky top-0 z-20 -mx-md -mt-lg flex flex-col gap-lg bg-[var(--ground)] px-md pt-lg pb-sm tablet:-mx-lg tablet:px-lg desktop:-mx-xl desktop:px-xl' : 'contents', children: [!listing ? (
@@ -338,16 +376,16 @@ export default function App() {
                                                 const active = tabId === t.id;
                                                 return (_jsx("li", { children: _jsx("button", { onClick: () => goTab(t.id), "aria-current": active ? 'page' : undefined, className: `pb-xs text-lg transition-colors duration-200 ${active ? 'border-b-2 border-[var(--label)] font-medium' : 'text-[var(--fg-2)] hover:text-[var(--fg)]'}`, children: t.label }) }, t.id));
                                             }), _jsx("li", { children: _jsx("button", { onClick: () => setOrdering(true), "aria-label": "Change the order of the tabs", title: "Order tabs", className: "flex h-7 w-7 items-center justify-center text-[var(--fg-2)] transition-colors duration-200 hover:text-[var(--fg)]", children: pencil }) })] }) }), ordering && createPortal(_jsx(TabOrder, { order: tabs.map((t) => t.id), onSave: saveTabOrder, onClose: () => setOrdering(false) }), document.body)] }), listing && (
-                        // Same gap above the Showing line as below it (gap-xl here and in the page column).
-                        _jsxs("div", { className: "flex flex-col gap-xl", children: [_jsx("div", { className: "flex flex-wrap items-center gap-sm py-md", children: _jsxs("div", { className: "seg", children: [_jsx(FilterMenu, { types: types, heading: tabId && TOPIC_TABS.includes(tabId) ? 'Topic' : 'Type', picked: pickedTypes.includes('-') ? ['-'] : activeTypes, onChange: setPickedTypes }), near && _jsx(DistanceFilter, { homes: homes, value: distance, onChange: updateDistance, onHere: setHere })] }) }), _jsxs("div", { className: "flex flex-col gap-sm", children: [_jsxs("div", { className: `menu-row ${loading || error ? 'invisible' : ''}`, children: [_jsx(ShowingLine, { groups: groups, sources: sources, onSources: (next) => updatePrefs({ ...prefs, sources: next }), count: items.length, tab: tabId }), _jsx(Popover, { label: "Sort", align: "right", trigger: (open, toggle) => (_jsxs("button", { onClick: toggle, "aria-expanded": open, "aria-haspopup": "true", className: "flex h-8 shrink-0 items-center gap-xs text-sm font-medium", children: [SORTS.find((o) => o.id === prefs.sort)?.label, _jsx("svg", { width: "12", height: "12", viewBox: "0 0 12 12", fill: "none", "aria-hidden": "true", children: _jsx("path", { d: "M3 4.5l3 3 3-3", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }) })] })), children: (close) => SORTS.map((o) => (_jsxs("button", { onClick: () => { updatePrefs({ ...prefs, sort: o.id }); close(); }, "aria-pressed": o.id === prefs.sort, className: "flex h-11 items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]", children: [o.label, o.id === prefs.sort && _jsx("svg", { width: "16", height: "16", viewBox: "0 0 14 14", fill: "none", "aria-hidden": "true", className: "text-[var(--label)]", children: _jsx("path", { d: "M3 7.5l2.5 2.5L11 4.5", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }) })] }, o.id))) })] }), tabId === 'events' && (_jsx("div", { className: "flex justify-center pt-sm", children: _jsx("div", { role: "group", "aria-label": "Show events as", className: "flex shrink-0 rounded-sm ring-1 ring-[var(--fg-2)]", children: ['list', 'calendar'].map((v) => (_jsx("button", { onClick: () => pickEventView(v), "aria-pressed": eventView === v, "aria-label": v === 'list' ? 'List' : 'Calendar', title: v === 'list' ? 'List' : 'Calendar', className: `flex h-8 w-8 items-center justify-center rounded-sm ${eventView === v ? 'bg-[var(--fg)] text-[var(--ground)]' : 'hover:bg-[var(--panel)]'}`, children: _jsx("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", children: v === 'list'
+                        // The filters and the Showing line read as one unit: half the old gaps between them, and down to the list.
+                        _jsxs("div", { className: "flex flex-col gap-lg", children: [_jsx("div", { className: "flex flex-wrap items-center gap-sm pt-md", children: _jsxs("div", { className: "seg", children: [_jsx(FilterMenu, { types: types, heading: tabId && TOPIC_TABS.includes(tabId) ? 'Topic' : 'Type', picked: pickedTypes.includes('-') ? ['-'] : activeTypes, onChange: setPickedTypes }), onTravel && _jsx(FilterMenu, { types: countries, heading: "Country", plural: "countries", picked: pickedCountries.includes('-') ? ['-'] : activeCountries, onChange: setPickedCountries }), near && _jsx(DistanceFilter, { homes: homes, value: distance, onChange: updateDistance, onHere: setHere })] }) }), _jsxs("div", { className: "flex flex-col gap-sm", children: [_jsxs("div", { className: `menu-row ${loading || error ? 'invisible' : ''}`, children: [_jsx(ShowingLine, { groups: groups, sources: sources, onSources: (next) => updatePrefs({ ...prefs, sources: next }), count: items.length, tab: tabId }), !(tabId === 'events' && eventView === 'calendar') && _jsx(Popover, { label: "Sort", align: "right", trigger: (open, toggle) => (_jsxs("button", { onClick: toggle, "aria-expanded": open, "aria-haspopup": "true", className: "flex h-8 shrink-0 items-center gap-xs text-sm font-medium", children: [sortOptions.find((o) => o.id === sortNow)?.label, _jsx("svg", { width: "12", height: "12", viewBox: "0 0 12 12", fill: "none", "aria-hidden": "true", children: _jsx("path", { d: "M3 4.5l3 3 3-3", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }) })] })), children: (close) => sortOptions.map((o) => (_jsxs("button", { onClick: () => { pickSort(o.id); close(); }, "aria-pressed": o.id === sortNow, className: "flex h-11 items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]", children: [o.label, o.id === sortNow && _jsx("svg", { width: "16", height: "16", viewBox: "0 0 14 14", fill: "none", "aria-hidden": "true", className: "text-[var(--label)]", children: _jsx("path", { d: "M3 7.5l2.5 2.5L11 4.5", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }) })] }, o.id))) })] }), tabId === 'events' && (_jsx("div", { className: "flex justify-center pt-sm", children: _jsx("div", { role: "group", "aria-label": "Show events as", className: "flex shrink-0 rounded-sm ring-1 ring-[var(--fg-2)]", children: ['list', 'calendar'].map((v) => (_jsx("button", { onClick: () => pickEventView(v), "aria-pressed": eventView === v, "aria-label": v === 'list' ? 'List' : 'Calendar', title: v === 'list' ? 'List' : 'Calendar', className: `flex h-8 w-8 items-center justify-center rounded-sm ${eventView === v ? 'bg-[var(--fg)] text-[var(--ground)]' : 'hover:bg-[var(--panel)]'}`, children: _jsx("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", children: v === 'list'
                                                             ? _jsxs(_Fragment, { children: [_jsx("path", { d: "M9 6h11M9 12h11M9 18h11" }), _jsx("circle", { cx: "4.5", cy: "6", r: "0.6", fill: "currentColor" }), _jsx("circle", { cx: "4.5", cy: "12", r: "0.6", fill: "currentColor" }), _jsx("circle", { cx: "4.5", cy: "18", r: "0.6", fill: "currentColor" })] })
-                                                            : _jsxs(_Fragment, { children: [_jsx("rect", { x: "3.5", y: "5", width: "17", height: "15.5", rx: "2" }), _jsx("path", { d: "M3.5 10h17M8 3v4M16 3v4" })] }) }) }, v))) }) })), tabId === 'events' && pastCount > 0 && (_jsx("div", { className: "flex justify-center", children: _jsx("button", { onClick: () => setShowPast((v) => !v), "aria-pressed": showPast, className: "flex h-9 items-center gap-xs rounded-full px-md text-sm font-medium text-[var(--fg-2)] ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)] hover:text-[var(--fg)]", children: showPast ? `Hide ${pastCount} past` : `Show ${pastCount} past` }) }))] })] })), _jsxs("main", { className: "flex flex-col gap-xl", children: [listing && error && (_jsx(Message, { role: "alert", tab: page, seed: error, title: error === 'offline' ? "You're offline" : "Couldn't load your Q", action: _jsx("button", { onClick: load, className: ghost, children: "Try again" }), children: error === 'offline' ? 'Check your connection, then try again.' : error })), loading && _jsx(CardSkeletons, {}), view.kind === 'groups' && _jsx(Groups, {}), view.kind === 'profile' && _jsx(Profile, { name: { first: me?.member.first_name ?? '', last: me?.member.last_name ?? '' }, email: email, onSaved: loadMe, onSignOut: () => supabase.auth.signOut(), onOpen: openItem, version: version }), view.kind === 'help' && _jsx(Help, {}), view.kind === 'tab' && data && !loading && (items.length === 0
+                                                            : _jsxs(_Fragment, { children: [_jsx("rect", { x: "3.5", y: "5", width: "17", height: "15.5", rx: "2" }), _jsx("path", { d: "M3.5 10h17M8 3v4M16 3v4" })] }) }) }, v))) }) }))] })] })), _jsxs("main", { className: `flex flex-col gap-xl ${listing ? '-mt-md' : ''}`, children: [listing && error && (_jsx(Message, { role: "alert", tab: page, seed: error, title: error === 'offline' ? "You're offline" : "Couldn't load your Q", action: _jsx("button", { onClick: load, className: ghost, children: "Try again" }), children: error === 'offline' ? 'Check your connection, then try again.' : error })), loading && _jsx(CardSkeletons, {}), view.kind === 'groups' && _jsx(Groups, {}), view.kind === 'profile' && _jsx(Profile, { name: { first: me?.member.first_name ?? '', last: me?.member.last_name ?? '' }, email: email, onSaved: loadMe, onSignOut: () => supabase.auth.signOut(), onOpen: openItem, version: version }), view.kind === 'help' && _jsx(Help, {}), view.kind === 'tab' && data && !loading && (items.length === 0
                                     ? (data.items.some((i) => i.status === 'to_do')
-                                        ? _jsxs(Message, { tab: view.tab, seed: "filtered", title: "Nothing matches these filters", action: _jsx("button", { onClick: showEverything, className: ghost, children: "Show everything" }), children: [countOf(data.items.filter((i) => i.status === 'to_do').length, view.tab), " are hidden by the ", near ? 'type, distance or Q' : 'type or Q', " filters."] })
+                                        ? _jsxs(Message, { tab: view.tab, seed: "filtered", title: "Nothing matches these filters", action: _jsx("button", { onClick: showEverything, className: ghost, children: "Show everything" }), children: [countOf(data.items.filter((i) => i.status === 'to_do').length, view.tab), " are hidden by the ", near ? 'type, distance or Q' : onTravel ? 'type, country or Q' : 'type or Q', " filters."] })
                                         : _jsx(Message, { tab: view.tab, seed: "empty", title: emptyText(view.tab), action: _jsx("button", { onClick: () => openAdd({ x: window.innerWidth / 2 - 62, y: window.innerHeight - 58 }), className: solid, children: "Add something" }), children: "Paste a link or a screenshot, and Q works out what it is." }))
-                                    : view.tab === 'travel' ? travel(items)
+                                    : view.tab === 'travel' && travelSort === 'recommended' ? travel(items)
                                         : view.tab === 'events' && eventView === 'calendar' ? _jsx(EventCalendar, { items: items, onOpen: openItem })
-                                            : grid(items))] }), listing && _jsx(BottomNav, { searching: searching, query: query, onQuery: setQuery, onSearchOpen: () => setSearching(true), onSearch: () => { if (query.trim())
+                                            : grid(items)), view.kind === 'tab' && view.tab === 'events' && data && !loading && pastCount > 0 && (_jsx("div", { className: "flex justify-center py-xl", children: _jsx("button", { onClick: () => setShowPast((v) => !v), "aria-pressed": showPast, className: "flex h-9 items-center gap-xs rounded-full px-md text-sm font-medium text-[var(--fg-2)] ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)] hover:text-[var(--fg)]", children: showPast ? `Hide ${pastCount} past` : `Show ${pastCount} past` }) }))] }), listing && _jsx(BottomNav, { searching: searching, query: query, onQuery: setQuery, onSearchOpen: () => setSearching(true), onSearch: () => { if (query.trim())
                                 runSearch(query.trim()); }, onClose: closeSearch, onAdd: openAdd }), !adding && _jsx(BacklogToast, { onFinished: load }), adding && _jsx(AddSheet, { origin: adding, fromShare: fromShare, onClose: closeAdd }), open && _jsx(ItemDetail, { id: open, onClose: closeItem, onChanged: () => { load(); loadFound(); setVersion((v) => v + 1); } })] }) }), listing && searchQ && (
             // Search results sit over the tab you were on; × in the search bar (or Back) takes them away and the tab is just as you left it.
             _jsx("section", { role: "region", "aria-label": `Search results for ${searchQ}`, className: "fixed inset-0 z-[25] overflow-y-auto overscroll-contain bg-[var(--ground)]", children: _jsx("div", { className: "mx-auto flex max-w-[1400px] flex-col gap-xl px-md pt-lg pb-[140px] tablet:px-lg desktop:px-xl", children: searchError ? (_jsx(Message, { role: "alert", tab: "content", seed: searchError, title: searchError === 'offline' ? "You're offline" : "Couldn't search your Qs", action: _jsx("button", { onClick: loadFound, className: ghost, children: "Try again" }), children: searchError === 'offline' ? 'Check your connection, then try again.' : searchError })) : searchLoading ? (_jsxs(_Fragment, { children: [_jsx(Skeleton, { className: "h-10 w-2/3" }), _jsx(CardSkeletons, {})] })) : results.length === 0 ? (_jsx(Message, { tab: "content", seed: searchQ, title: _jsxs(_Fragment, { children: ["Nothing matching \u201C", searchQ, "\u201D"] }), children: "Try fewer words, or a place, a person or a tag." })) : (_jsxs(_Fragment, { children: [_jsxs("h2", { className: "text-[32px] font-light tracking-[-1px]", children: [countOf(results.length), " matching \u201C", searchQ, "\u201D"] }), tabs.filter((t) => results.some((i) => i.tab === t.id)).map((t) => (_jsxs("section", { className: "flex flex-col gap-md", children: [_jsx("h3", { className: "text-sm tracking-[0.08em] uppercase text-[var(--label)]", children: sentence(t.many) }), grid(results.filter((i) => i.tab === t.id))] }, t.id)))] })) }) }))] }));

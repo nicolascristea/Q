@@ -4,7 +4,7 @@ import { Popover } from './Popover';
 // Every tab has one "Filter" dropdown, even an empty one, holding the tab's types (or, in Products, Apps and Tips, their topics), multi-select: any ticked value matches.
 // Types come from the daily run and sit under the item's kind, so they read the same across every pile.
 // Tags stay on the cards and in search, but no longer have their own filter section.
-export function FilterMenu({ types, heading, picked, onChange }) {
+export function FilterMenu({ types, heading, plural: pluralName, picked, onChange }) {
     // Nothing picked means every type is on. Unticking one from "all" keeps the rest; ['-'] means none.
     const all = picked.length === 0;
     const isOn = (v) => all || picked.includes(v);
@@ -18,7 +18,7 @@ export function FilterMenu({ types, heading, picked, onChange }) {
     const held = useRef(false);
     const press = (v) => { held.current = false; timer.current = window.setTimeout(() => { held.current = true; navigator.vibrate?.(10); onChange(types.length === 1 ? [] : [v]); }, 450); };
     const release = () => window.clearTimeout(timer.current);
-    const plural = heading === 'Topic' ? 'topics' : 'types';
+    const plural = pluralName ?? (heading === 'Topic' ? 'topics' : 'types');
     const shown = picked.filter((x) => x !== '-');
     return (_jsx(Popover, { label: "Filters", trigger: (open, toggle) => (_jsxs("button", { onClick: toggle, "aria-expanded": open, "aria-haspopup": "true", className: "flex h-11 items-center gap-xs px-lg text-sm font-medium", children: [all ? `All ${plural}` : shown.length === 0 ? `No ${plural}` : shown.length === 1 ? (types.find((t) => t.value === shown[0])?.label ?? shown[0]) : `${shown.length} ${plural}`, _jsx("svg", { width: "12", height: "12", viewBox: "0 0 12 12", fill: "none", "aria-hidden": "true", children: _jsx("path", { d: "M3 4.5l3 3 3-3", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }) })] })), children: () => (_jsxs("div", { className: "flex flex-col", children: [_jsxs("button", { onClick: () => onChange(all ? ['-'] : []), "aria-pressed": all, className: "flex h-11 items-center justify-between gap-lg rounded-[14px] px-md text-left text-base font-medium hover:bg-[var(--panel)]", children: [`All ${plural}`, all && _jsx("svg", { width: "16", height: "16", viewBox: "0 0 14 14", fill: "none", "aria-hidden": "true", className: "text-[var(--label)]", children: _jsx("path", { d: "M3 7.5l2.5 2.5L11 4.5", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }) })] }), _jsx("span", { className: "divider", "aria-hidden": "true" }), types.map((f) => {
                     const on = isOn(f.value);

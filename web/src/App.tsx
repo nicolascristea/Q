@@ -29,6 +29,9 @@ import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
 import { countryOf } from './lib/country';
 import { when } from './lib/when';
+
+// Travel's country filter files things with no country it can read under this.
+const ELSEWHERE = '_elsewhere';
 import { current, HOME, push, readHash, replace, samePage, type Loc, type Page } from './lib/nav';
 
 // Distance only means something for things you go to.
@@ -91,12 +94,18 @@ export default function App() {
   const [prefs, setPrefs] = useState(loadPrefs);
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
   const [pickedTypes, setPickedTypes] = useState<string[]>([]);
+  const [pickedCountries, setPickedCountries] = useState<string[]>([]);
   // Events can be read as a list or as a calendar of what's coming up. Remembered on this device.
   const [eventView, setEventView] = useState<'list' | 'calendar'>(() => {
     try { return localStorage.getItem('q-event-view') === 'calendar' ? 'calendar' : 'list'; } catch { return 'list'; }
   });
   const pickEventView = (v: 'list' | 'calendar') => { setEventView(v); try { localStorage.setItem('q-event-view', v); } catch { /* private mode */ } };
   const updatePrefs = (p: { sources: Sources; sort: Sort }) => { setPrefs(p); savePrefs(p); };
+  // Travel opens on Recommended (road trips, then far away by country). Picking any other sort lays it out flat in that order.
+  const [travelSort, setTravelSort] = useState<'recommended' | Sort>(() => {
+    try { const v = localStorage.getItem('q-travel-sort'); return v && SORTS.some((o) => o.id === v) ? v as Sort : 'recommended'; } catch { return 'recommended'; }
+  });
+  const pickTravelSort = (v: 'recommended' | Sort) => { setTravelSort(v); try { localStorage.setItem('q-travel-sort', v); } catch { /* private mode */ } };
 
   // Every screen, detail, search and the Add sheet is a step in the browser history, so Back stays inside Q.
   const loc: Loc = { page: view, open, search: searchQ, adding: !!adding };
@@ -203,7 +212,7 @@ export default function App() {
   const viewKey = tabId ?? view.kind;
   const loading = listing && !error && loadedKey !== viewKey;
   const searchLoading = !!searchQ && !searchError && foundKey !== searchQ;
-  useEffect(() => { setPickedTypes([]); }, [viewKey]);
+  useEffect(() => { setPickedTypes([]); setPickedCountries([]); }, [viewKey]);
 
   // Sign-in, the welcome and the top-nav pages (Help, Shared Qs, Account) are slate; each tab has its own colour.
   const page = !session || me?.member.onboarded_at === null || !tabId ? 'account' : searchQ ? 'default' : tabId;
@@ -297,8 +306,22 @@ export default function App() {
     .map(([value, n]) => ({ value, label: facetLabel(value), n }));
   // Ticked values that no longer exist in this list (e.g. after a source change) are ignored.
   const activeTypes = pickedTypes.filter((t) => typeCounts.has(t));
-  const inScope = activeTypes.length ? nearby.filter((i) => facets(i, tabId).some((f) => activeTypes.includes(f))) : nearby;
-  const sorted = sortItems(inScope, prefs.sort);
+  const typed = activeTypes.length ? nearby.filter((i) => facets(i, tabId).some((f) => activeTypes.includes(f))) : nearby;
+  // Travel can also be narrowed by country: only countries something in the list is in, most first, Elsewhere last.
+  const onTravel = tabId === 'travel';
+  const countryCounts = new Map<string, number>();
+  if (onTravel) for (const i of typed) { const c = countryOf(i) ?? ELSEWHERE; countryCounts.set(c, (countryCounts.get(c) ?? 0) + 1); }
+  const countries = [...countryCounts.entries()]
+    .sort((a, b) => Number(a[0] === ELSEWHERE) - Number(b[0] === ELSEWHERE) || b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([value, n]) => ({ value, label: value === ELSEWHERE ? 'Elsewhere' : value, n }));
+  const activeCountries = pickedCountries.filter((c) => countryCounts.has(c));
+  const inScope = onTravel && pickedCountries.includes('-') ? []
+    : onTravel && activeCountries.length ? typed.filter((i) => activeCountries.includes(countryOf(i) ?? ELSEWHERE)) : typed;
+  const sortOptions: { id: 'recommended' | Sort; label: string }[] = onTravel ? [{ id: 'recommended', label: 'Recommended' }, ...SORTS] : SORTS;
+  const sortNow = onTravel ? travelSort : prefs.sort;
+  const pickSort = (v: 'recommended' | Sort) => { if (onTravel) pickTravelSort(v); else updatePrefs({ ...prefs, sort: v as Sort }); };
+  const sort = onTravel ? (travelSort === 'recommended' ? 'date' : travelSort) : prefs.sort;
+  const sorted = sortItems(inScope, sort);
   // Done and skipped things leave your own lists (they live in Account › Activity); search still finds them.
   const toDo = sorted.filter((i) => i.status === 'to_do');
   // Events that have already happened are hidden unless you ask for them (the toggle under the list/calendar switch).
@@ -308,7 +331,7 @@ export default function App() {
   const results = sortItems((found?.items ?? []).filter((i) => inSources(i, sources)), prefs.sort);
   // Pull down on a phone to fetch the list again, so catches filed since the page opened show up.
   // Clear every filter on this list: all types, any distance, every Q.
-  const showEverything = () => { setPickedTypes([]); setShowPast(true); if (near) updateDistance({ ...distance, radius: null }); updatePrefs({ ...prefs, sources: [] }); };
+  const showEverything = () => { setPickedTypes([]); setPickedCountries([]); setShowPast(true); if (near) updateDistance({ ...distance, radius: null }); updatePrefs({ ...prefs, sources: [] }); };
   const refresh = () => Promise.all([load(), groupsApi.list().then((r) => setGroups(r.groups)).catch(() => {})]);
   return (
     <>
@@ -361,12 +384,13 @@ export default function App() {
       </div>
 
       {listing && (
-        // Same gap above the Showing line as below it (gap-xl here and in the page column).
-        <div className="flex flex-col gap-xl">
+        // The filters and the Showing line read as one unit: half the old gaps between them, and down to the list.
+        <div className="flex flex-col gap-lg">
           {/* Every tab has the type filter, even before it has anything in it. */}
-          <div className="flex flex-wrap items-center gap-sm py-md">
+          <div className="flex flex-wrap items-center gap-sm pt-md">
             <div className="seg">
               <FilterMenu types={types} heading={tabId && TOPIC_TABS.includes(tabId) ? 'Topic' : 'Type'} picked={pickedTypes.includes('-') ? ['-'] : activeTypes} onChange={setPickedTypes} />
+              {onTravel && <FilterMenu types={countries} heading="Country" plural="countries" picked={pickedCountries.includes('-') ? ['-'] : activeCountries} onChange={setPickedCountries} />}
               {near && <DistanceFilter homes={homes} value={distance} onChange={updateDistance} onHere={setHere} />}
             </div>
           </div>
@@ -374,20 +398,21 @@ export default function App() {
             <div className={`menu-row ${loading || error ? 'invisible' : ''}`}>
               <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}
                 count={items.length} tab={tabId} />
-            <Popover label="Sort" align="right" trigger={(open, toggle) => (
+            {/* The calendar is always in date order, so it has no sort. */}
+            {!(tabId === 'events' && eventView === 'calendar') && <Popover label="Sort" align="right" trigger={(open, toggle) => (
               <button onClick={toggle} aria-expanded={open} aria-haspopup="true" className="flex h-8 shrink-0 items-center gap-xs text-sm font-medium">
-                {SORTS.find((o) => o.id === prefs.sort)?.label}
+                {sortOptions.find((o) => o.id === sortNow)?.label}
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5l3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
               </button>
             )}>
-              {(close) => SORTS.map((o) => (
-                <button key={o.id} onClick={() => { updatePrefs({ ...prefs, sort: o.id as Sort }); close(); }} aria-pressed={o.id === prefs.sort}
+              {(close) => sortOptions.map((o) => (
+                <button key={o.id} onClick={() => { pickSort(o.id); close(); }} aria-pressed={o.id === sortNow}
                   className="flex h-11 items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]">
                   {o.label}
-                  {o.id === prefs.sort && <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true" className="text-[var(--label)]"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+                  {o.id === sortNow && <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true" className="text-[var(--label)]"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
                 </button>
               ))}
-            </Popover>
+            </Popover>}
             </div>
             {/* Events: list or calendar, centered on its own line just above the content. */}
             {tabId === 'events' && (
@@ -406,19 +431,11 @@ export default function App() {
                   </div>
               </div>
             )}
-            {tabId === 'events' && pastCount > 0 && (
-              <div className="flex justify-center">
-                <button onClick={() => setShowPast((v) => !v)} aria-pressed={showPast}
-                  className="flex h-9 items-center gap-xs rounded-full px-md text-sm font-medium text-[var(--fg-2)] ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)] hover:text-[var(--fg)]">
-                  {showPast ? `Hide ${pastCount} past` : `Show ${pastCount} past`}
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}
 
-      <main className="flex flex-col gap-xl">
+      <main className={`flex flex-col gap-xl ${listing ? '-mt-md' : ''}`}>
         {listing && error && (
           <Message role="alert" tab={page} seed={error} title={error === 'offline' ? "You're offline" : "Couldn't load your Q"}
             action={<button onClick={load} className={ghost}>Try again</button>}>
@@ -435,15 +452,24 @@ export default function App() {
             ? (data.items.some((i) => i.status === 'to_do')
               ? <Message tab={view.tab} seed="filtered" title="Nothing matches these filters"
                   action={<button onClick={showEverything} className={ghost}>Show everything</button>}>
-                  {countOf(data.items.filter((i) => i.status === 'to_do').length, view.tab)} are hidden by the {near ? 'type, distance or Q' : 'type or Q'} filters.
+                  {countOf(data.items.filter((i) => i.status === 'to_do').length, view.tab)} are hidden by the {near ? 'type, distance or Q' : onTravel ? 'type, country or Q' : 'type or Q'} filters.
                 </Message>
               : <Message tab={view.tab} seed="empty" title={emptyText(view.tab)}
                   action={<button onClick={() => openAdd({ x: window.innerWidth / 2 - 62, y: window.innerHeight - 58 })} className={solid}>Add something</button>}>
                   Paste a link or a screenshot, and Q works out what it is.
                 </Message>)
-            : view.tab === 'travel' ? travel(items)
+            : view.tab === 'travel' && travelSort === 'recommended' ? travel(items)
             : view.tab === 'events' && eventView === 'calendar' ? <EventCalendar items={items} onOpen={openItem} />
             : grid(items)
+        )}
+        {/* Past events wait at the very bottom of the list. */}
+        {view.kind === 'tab' && view.tab === 'events' && data && !loading && pastCount > 0 && (
+          <div className="flex justify-center py-xl">
+            <button onClick={() => setShowPast((v) => !v)} aria-pressed={showPast}
+              className="flex h-9 items-center gap-xs rounded-full px-md text-sm font-medium text-[var(--fg-2)] ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)] hover:text-[var(--fg)]">
+              {showPast ? `Hide ${pastCount} past` : `Show ${pastCount} past`}
+            </button>
+          </div>
         )}
       </main>
 
