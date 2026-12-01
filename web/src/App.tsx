@@ -384,10 +384,10 @@ export default function App() {
       </div>
 
       {listing && (
-        // Same gap above the Showing line as below it (gap-xl here and in the page column).
-        <div className="flex flex-col gap-xl">
+        // The filters and the Showing line read as one unit: half the old gaps between them, and down to the list.
+        <div className="flex flex-col gap-lg">
           {/* Every tab has the type filter, even before it has anything in it. */}
-          <div className="flex flex-wrap items-center gap-sm py-md">
+          <div className="flex flex-wrap items-center gap-sm pt-md">
             <div className="seg">
               <FilterMenu types={types} heading={tabId && TOPIC_TABS.includes(tabId) ? 'Topic' : 'Type'} picked={pickedTypes.includes('-') ? ['-'] : activeTypes} onChange={setPickedTypes} />
               {onTravel && <FilterMenu types={countries} heading="Country" plural="countries" picked={pickedCountries.includes('-') ? ['-'] : activeCountries} onChange={setPickedCountries} />}
@@ -431,19 +431,11 @@ export default function App() {
                   </div>
               </div>
             )}
-            {tabId === 'events' && pastCount > 0 && (
-              <div className="flex justify-center">
-                <button onClick={() => setShowPast((v) => !v)} aria-pressed={showPast}
-                  className="flex h-9 items-center gap-xs rounded-full px-md text-sm font-medium text-[var(--fg-2)] ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)] hover:text-[var(--fg)]">
-                  {showPast ? `Hide ${pastCount} past` : `Show ${pastCount} past`}
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}
 
-      <main className="flex flex-col gap-xl">
+      <main className={`flex flex-col gap-xl ${listing ? '-mt-md' : ''}`}>
         {listing && error && (
           <Message role="alert" tab={page} seed={error} title={error === 'offline' ? "You're offline" : "Couldn't load your Q"}
             action={<button onClick={load} className={ghost}>Try again</button>}>
@@ -469,6 +461,15 @@ export default function App() {
             : view.tab === 'travel' && travelSort === 'recommended' ? travel(items)
             : view.tab === 'events' && eventView === 'calendar' ? <EventCalendar items={items} onOpen={openItem} />
             : grid(items)
+        )}
+        {/* Past events wait at the very bottom of the list. */}
+        {view.kind === 'tab' && view.tab === 'events' && data && !loading && pastCount > 0 && (
+          <div className="flex justify-center py-xl">
+            <button onClick={() => setShowPast((v) => !v)} aria-pressed={showPast}
+              className="flex h-9 items-center gap-xs rounded-full px-md text-sm font-medium text-[var(--fg-2)] ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)] hover:text-[var(--fg)]">
+              {showPast ? `Hide ${pastCount} past` : `Show ${pastCount} past`}
+            </button>
+          </div>
         )}
       </main>
 
