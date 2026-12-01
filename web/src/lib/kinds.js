@@ -1,5 +1,5 @@
 // Item categories ("kind"), each with the tab it lands in. Keep in sync with KINDS in supabase/functions/q-api/index.ts.
-// A place can also land in Travel or Experiences, depending on how far away it is and whether you want to try or buy it.
+// A place can also land in Travel, depending on how far away it is.
 export const KINDS = [
     { id: 'place', label: 'Place', tab: 'Places' },
     { id: 'film', label: 'Film', tab: 'Film & TV' },

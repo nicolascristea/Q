@@ -67,7 +67,6 @@
 [data-page="music"] { --ground: var(--color-deep-purple); --label: var(--color-rose); }
 [data-page="books"] { --ground: var(--color-navy); --label: var(--color-blue); }
 [data-page="travel"] { --ground: var(--color-ascension-blue); --fg-2: var(--color-light-cyan); --label: var(--color-yellow); }
-[data-page="experiences"] { --ground: var(--color-qatar-plum); --label: var(--color-rose); }
 [data-page="design"] { --ground: var(--color-light-gray); --fg: var(--color-ink); --fg-2: var(--color-plum); --label: var(--color-plum); --panel: rgba(0, 0, 0, 0.05); }
 [data-page="products"] { --ground: var(--color-purple); --fg-2: var(--color-light-cyan); --label: var(--color-yellow); }
 /* Style: pink ground; light gray 5.0:1, light cyan 4.6:1 (yellow is 4.1, so the label is light cyan too). */

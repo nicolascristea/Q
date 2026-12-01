@@ -25,9 +25,10 @@ import { PullToRefresh } from './components/PullToRefresh';
 import { CardSkeletons, Message, Skeleton, ghost, solid } from './components/ui';
 import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance } from './lib/distance';
+import { countryOf } from './lib/country';
 import { current, HOME, push, readHash, replace, samePage } from './lib/nav';
 // Distance only means something for things you go to.
-const NEAR_TABS = ['places', 'events', 'experiences'];
+const NEAR_TABS = ['places', 'events'];
 const fromShare = new URLSearchParams(window.location.search).has('share');
 const start = readHash();
 // A trip's name: the most common region in its stops' addresses (second-to-last address part).
@@ -255,13 +256,25 @@ export default function App() {
                 g.forEach((x) => seen.add(x.id));
                 groups.push(g);
             }
+            // Far away reads by country: "Japan · 4 stops", every time, with trips to the same country kept side by side.
+            if (s.title === 'Far away') {
+                const byCountry = new Map();
+                for (const g of groups)
+                    for (const i of g) {
+                        const c = countryOf(i) ?? 'Elsewhere';
+                        byCountry.set(c, [...(byCountry.get(c) ?? []), i]);
+                    }
+                const countries = [...byCountry.entries()]
+                    .sort((a, b) => (a[0] === 'Elsewhere' ? 1 : 0) - (b[0] === 'Elsewhere' ? 1 : 0) || b[1].length - a[1].length || a[0].localeCompare(b[0]));
+                return (_jsxs("section", { className: "flex flex-col gap-lg", children: [_jsx("h2", { className: "text-[32px] font-light tracking-[-1px] tablet:text-[38px]", children: s.title }), countries.map(([country, list]) => (_jsxs("div", { className: "flex flex-col gap-sm", children: [_jsxs("h3", { className: "text-sm tracking-[0.08em] uppercase text-[var(--label)]", children: [country, " \u00B7 ", list.length, " ", list.length === 1 ? 'stop' : 'stops'] }), grid(list)] }, country)))] }, s.title));
+            }
             return (_jsxs("section", { className: "flex flex-col gap-lg", children: [_jsx("h2", { className: "text-[32px] font-light tracking-[-1px] tablet:text-[38px]", children: s.title }), groups.map((g) => (_jsxs("div", { className: "flex flex-col gap-sm", children: [g.length > 1 && _jsxs("h3", { className: "text-sm tracking-[0.08em] uppercase text-[var(--label)]", children: [tripName(g), " \u00B7 ", g.length, " stops"] }), grid(g)] }, g[0].id)))] }, s.title));
         });
     }
     // Drop selections for groups you're no longer in, then filter and sort on this device.
     const sources = prefs.sources.filter((s) => s === 'mine' || groups.some((g) => g.id === s));
     const inSource = (data?.items ?? []).filter((i) => inSources(i, sources));
-    // Distance applies only on Places, Events and Experiences, once a radius is chosen; items with no known position are left out then.
+    // Distance applies only on Places and Events, once a radius is chosen; items with no known position are left out then.
     const near = tabId !== null && NEAR_TABS.includes(tabId);
     const radius = near ? distance.radius : null;
     const originOk = distance.origin !== 'here' || here !== null;
