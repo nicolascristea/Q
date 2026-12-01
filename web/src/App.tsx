@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
 import { api, account, groups as groupsApi, type Home, type Me, type Item, type PileResponse } from './lib/api';
-import { facetLabel, facets, inSources, SORTS, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
+import { facetLabel, facets, UNTYPED, inSources, SORTS, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
 import { FilterMenu } from './components/FilterMenu';
 import { ShowingLine } from './components/ShowingLine';
 import { Popover } from './components/Popover';
@@ -278,8 +278,9 @@ export default function App() {
   // Each tab can be narrowed by type (restaurant, festival, thriller…); Products by topic. Counted from what's in view.
   const typeCounts = new Map<string, number>();
   if (tabId) for (const i of nearby) for (const t of facets(i, tabId)) typeCounts.set(t, (typeCounts.get(t) ?? 0) + 1);
+  // Other always goes last, whatever its count.
   const types = [...typeCounts.entries()]
-    .sort((a, b) => b[1] - a[1] || facetLabel(a[0]).localeCompare(facetLabel(b[0])))
+    .sort((a, b) => Number(a[0] === UNTYPED) - Number(b[0] === UNTYPED) || b[1] - a[1] || facetLabel(a[0]).localeCompare(facetLabel(b[0])))
     .map(([value, n]) => ({ value, label: facetLabel(value), n }));
   // Ticked values that no longer exist in this list (e.g. after a source change) are ignored.
   const activeTypes = pickedTypes.filter((t) => typeCounts.has(t));
@@ -340,12 +341,13 @@ export default function App() {
       {listing && (
         // Same gap above the Showing line as below it (gap-xl here and in the page column).
         <div className="flex flex-col gap-xl">
-          {(near || types.length > 1 || pickedTypes.length > 0) && <div className="flex flex-wrap items-center gap-sm py-md">
+          {/* Every tab has the type filter, even before it has anything in it. */}
+          <div className="flex flex-wrap items-center gap-sm py-md">
             <div className="seg">
               <FilterMenu types={types} heading={tabId === 'products' ? 'Topic' : 'Type'} picked={pickedTypes.includes('-') ? ['-'] : activeTypes} onChange={setPickedTypes} />
               {near && <DistanceFilter homes={homes} value={distance} onChange={updateDistance} onHere={setHere} />}
             </div>
-          </div>}
+          </div>
           <div className="flex flex-col gap-sm">
             <div className={`menu-row ${loading || error ? 'invisible' : ''}`}>
               <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}

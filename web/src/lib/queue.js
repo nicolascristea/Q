@@ -58,11 +58,15 @@ const LABELS = {
     maps_data: 'Maps & data', music_video: 'Music video', nonfiction: 'Non-fiction', dev: 'Dev', howto: 'How-to',
 };
 export function facetLabel(t) {
+    if (t === UNTYPED)
+        return 'Other';
     return LABELS[t] ?? t.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 }
+// Things the daily run gave no type (or, in Products, no topic) still get a row in the filter, so they can be shown or hidden too.
+export const UNTYPED = '_other';
 // What a tab's chips filter on: topics for products, the item's type everywhere else.
 export function facets(item, tab) {
     if (tab === 'products')
-        return item.topics ?? [];
-    return item.subtype ? [item.subtype] : [];
+        return item.topics?.length ? item.topics : [UNTYPED];
+    return item.subtype ? [item.subtype] : [UNTYPED];
 }
