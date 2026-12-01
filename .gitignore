@@ -3,3 +3,7 @@ dist
 .env
 .env.local
 .DS_Store
+
+# Compiled copies of the TypeScript sources. Vite resolves .js before .tsx, so a stale copy would ship instead of the source.
+web/src/**/*.js
+*.tsbuildinfo
