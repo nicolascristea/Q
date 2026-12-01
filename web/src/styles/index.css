@@ -72,6 +72,8 @@
 [data-page="products"] { --ground: var(--color-purple); --fg-2: var(--color-light-cyan); --label: var(--color-yellow); }
 [data-page="articles"] { --ground: var(--color-ink); --label: var(--color-blue); }
 [data-page="content"] { --ground: var(--color-charcoal); --label: var(--color-green); }
+/* Help, Shared Qs and Account: slate, so they don't borrow a tab's colour. Yellow and green fall under 4.5:1 here, so the accent is light cyan. */
+[data-page="account"] { --ground: var(--color-slate-teal); --fg-2: var(--color-light-cyan); --label: var(--color-light-cyan); --panel: rgba(0, 0, 0, 0.16); }
 
 html, body, #root { min-height: 100%; }
 /* The app does its own pull to refresh (PullToRefresh), so the browser's reload-on-pull stays off. */
@@ -84,6 +86,20 @@ body {
   transition: background-color 300ms ease, color 300ms ease;
   -webkit-font-smoothing: antialiased;
 }
+/* The segmented pill: one or two dropdowns side by side in a single rounded control. */
+.seg { position: relative; display: flex; width: 100%; align-items: center; border-radius: 9999px; background: var(--panel); box-shadow: inset 2px 2px 6px 0 rgba(0,0,0,.2); }
+.seg > * + * { border-left: 1px solid color-mix(in srgb, var(--fg-2) 35%, transparent); }
+.seg > * { flex: 1; }
+.seg > * > button, .seg > label { width: 100%; justify-content: center; }
+/* An open menu and the row it hangs from read as one surface. */
+.seg, .menu-row { --menu: color-mix(in srgb, var(--ground) 80%, black); }
+.menu-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; margin: 0 -15px; padding: 0 15px; border-radius: 22px; transition: background-color 150ms; }
+.seg[data-open], .menu-row[data-open] { background: var(--menu); border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: none; z-index: 21; }
+.menu-panel { background: var(--menu); box-shadow: 0 18px 30px -8px rgba(0,0,0,.35); }
+.menu-panel .divider { height: 1px; margin: 4px 15px; background: color-mix(in srgb, var(--fg-2) 25%, transparent); }
+.seg button:focus-visible, .seg select:focus-visible { outline-offset: -3px; border-radius: 9999px; }
+.menu-inverse .text-\[var\(--fg-2\)\], .menu-inverse .text-\[var\(--label\)\] { color: inherit; opacity: .75; }
+.menu-inverse button:hover { background: rgba(0,0,0,.06); }
 :focus-visible { outline: 2px solid var(--label); outline-offset: 2px; }
 
 /* Item detail: a full-screen sheet that slides up on phones, a centred card on larger screens. */
@@ -92,3 +108,24 @@ body {
 @media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none; } }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+/* Exploration nav: the page fades out under the Add/Search bar. */
+.bottom-nav { background: linear-gradient(to bottom, transparent, var(--ground) 45%); }
+.bottom-nav input:focus-visible { outline: none; }
+.bottom-nav [aria-current="page"] { box-shadow: 0 0 0 4px var(--ground), 0 0 0 6px var(--label); }
+/* Open pill: only the segment you opened stays lit, so the menu clearly belongs to it. */
+.seg[data-open] > * + * { border-left-color: transparent; }
+.seg[data-open] > *:not(:has([aria-expanded="true"])) { opacity: .45; }
+.seg[role="tablist"] > * + * { border-left: 0; }
+/* Exploration: the + swells into the Add sheet. A circle clip centred on the + opens out to cover the sheet,
+   the content follows a beat later, and closing runs it backwards. */
+@keyframes add-grow { from { clip-path: circle(34px at var(--ox) var(--oy)); } to { clip-path: circle(150vmax at var(--ox) var(--oy)); } }
+@keyframes add-fade { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes add-scrim { from { opacity: 0; } to { opacity: 1; } }
+.add-body { animation: add-grow 620ms cubic-bezier(.65,0,.25,1) both; }
+.add-content { animation: add-fade 320ms 380ms ease-out both; }
+.add-scrim { animation: add-scrim 400ms ease-out both; }
+.add-sheet.closing .add-body { animation: add-grow 380ms cubic-bezier(.5,0,.8,.4) reverse both; }
+.add-sheet.closing .add-content, .add-sheet.closing .add-scrim { animation: add-scrim 200ms reverse both; }
+/* Search: the blob stretches out into the full-width bar. */
+@keyframes search-grow { from { max-width: 200px; } to { max-width: 560px; } }
+.search-grow { animation: search-grow 360ms cubic-bezier(.3,.7,.2,1) both; }

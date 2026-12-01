@@ -14,6 +14,8 @@ async function call(path, init) {
 }
 export const api = {
     pile: (tab, status = 'to_do') => call(`/pile?tab=${tab}&status=${status}`),
+    // Every tab at once: Account › Activity lists done and skipped things.
+    activity: (status) => call(`/pile?status=${status}`),
     search: (q) => call(`/search?q=${encodeURIComponent(q)}`),
     item: (id) => call(`/items/${id}`),
     setStatus: (id, status) => call(`/items/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),

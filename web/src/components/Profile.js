@@ -1,16 +1,17 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
 import { useEffect, useState } from 'react';
-import { account } from '../lib/api';
-import { Homes } from './Homes';
+import { account, api } from '../lib/api';
+import { sentence, TABS } from '../lib/tabs';
+import { geocode } from '../lib/geocode';
 import { Services } from './Services';
-import { SendToQ } from './SendToQ';
-const label = 'text-sm tracking-[0.08em] uppercase text-[var(--label)]';
-const field = 'h-10 rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]';
-// Profile: everything about you and this account. Sharing with people lives on the Groups page.
+import { Pattern } from './Pattern';
+import { Popover } from './Popover';
+// Account: Profile (name, homes, sign out), Preferences (services) and Activity (done and skipped). Sharing lives on Shared Qs.
 export function Profile({ name, email, onSaved, onSignOut }) {
     const [first, setFirst] = useState(name.first);
     const [last, setLast] = useState(name.last);
     const [msg, setMsg] = useState('');
+    const [tab, setTab] = useState('profile');
     useEffect(() => { setFirst(name.first); setLast(name.last); }, [name.first, name.last]);
     const changed = first.trim() !== name.first || last.trim() !== name.last;
     async function save(e) {
@@ -27,5 +28,56 @@ export function Profile({ name, email, onSaved, onSignOut }) {
             setMsg(err.message);
         }
     }
-    return (_jsxs(_Fragment, { children: [_jsxs("section", { className: "flex max-w-[450px] flex-col gap-lg", children: [_jsx("h2", { className: "text-[32px] font-light tracking-[-1px] tablet:text-[38px]", children: "Profile" }), _jsxs("form", { onSubmit: save, className: "flex flex-col gap-sm", children: [_jsx("p", { className: "text-[var(--fg-2)]", children: "Your first name is how people in your groups see what you share." }), _jsx("label", { htmlFor: "first-name", className: label, children: "First name" }), _jsx("input", { id: "first-name", required: true, value: first, onChange: (e) => setFirst(e.target.value), autoComplete: "given-name", className: field }), _jsx("label", { htmlFor: "last-name", className: label, children: "Last name" }), _jsx("input", { id: "last-name", value: last, onChange: (e) => setLast(e.target.value), autoComplete: "family-name", className: field }), changed && _jsx("button", { className: "h-10 rounded-sm bg-[var(--fg)] font-medium text-[var(--ground)]", children: "Save name" }), msg && _jsx("p", { role: "status", className: "text-sm", children: msg })] }), _jsxs("div", { className: "flex flex-col gap-xs", children: [_jsx("span", { className: label, children: "Signed in as" }), _jsx("span", { className: "break-all", children: email }), _jsx("button", { onClick: onSignOut, className: "self-start text-sm text-[var(--fg-2)] underline underline-offset-4", children: "Sign out" })] })] }), _jsx(Homes, {}), _jsx(SendToQ, {}), _jsx(Services, {})] }));
+    return (_jsx(_Fragment, { children: _jsxs("section", { className: "mx-auto flex w-full max-w-[560px] flex-col gap-lg", children: [_jsx("h2", { className: "text-[32px] font-light tracking-[-1px] tablet:text-[38px]", children: "Account" }), _jsx("div", { role: "tablist", "aria-label": "Account sections", className: "seg my-sm", children: ['profile', 'preferences', 'activity'].map((t) => (_jsx("button", { role: "tab", "aria-selected": tab === t, onClick: () => setTab(t), className: `h-11 rounded-full text-sm font-medium capitalize transition-colors duration-200 ${tab === t ? 'bg-[var(--fg)] text-[var(--ground)]' : ''}`, children: t }, t))) }), tab === 'activity' && _jsx(Activity, {}), tab === 'profile' && _jsx(ProfileTab, { first: first, last: last, setFirst: setFirst, setLast: setLast, changed: changed, save: save, msg: msg, email: email, onSignOut: onSignOut }), tab === 'preferences' && _jsx(Services, {})] }) }));
+}
+// A clean single-choice dropdown: the selected row gets a check on the right.
+export function Pick({ label, value, options, onChange }) {
+    return (_jsx(Popover, { label: label, trigger: (open, toggle) => (_jsxs("button", { onClick: toggle, "aria-expanded": open, "aria-haspopup": "true", className: "flex h-11 items-center gap-xs px-lg text-sm font-medium", children: [options.find((o) => o.id === value)?.label, _jsx("svg", { width: "12", height: "12", viewBox: "0 0 12 12", fill: "none", "aria-hidden": "true", children: _jsx("path", { d: "M3 4.5l3 3 3-3", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }) })] })), children: (close) => (_jsx("div", { className: "flex min-w-[220px] flex-col", children: options.map((o) => (_jsxs("button", { onClick: () => { onChange(o.id); close(); }, "aria-pressed": o.id === value, className: "flex h-11 items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]", children: [o.label, o.id === value && _jsx("svg", { width: "16", height: "16", viewBox: "0 0 14 14", fill: "none", "aria-hidden": "true", className: "text-[var(--label)]", children: _jsx("path", { d: "M3 7.5l2.5 2.5L11 4.5", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }) })] }, o.id))) })) }));
+}
+// Activity: the things you marked done or skipped, across every tab. Done is final; skipped can come back.
+function Activity() {
+    const [items, setItems] = useState(null);
+    const [err, setErr] = useState('');
+    const [type, setType] = useState('all');
+    const [status, setStatus] = useState('both');
+    const load = () => Promise.all([api.activity('done'), api.activity('dismissed')])
+        .then(([d, s]) => setItems([...d.items, ...s.items].sort((a, b) => (b.last_seen ?? '').localeCompare(a.last_seen ?? ''))))
+        .catch((e) => setErr(e.message));
+    useEffect(() => { load(); }, []);
+    const tabs = TABS.filter((t) => items?.some((i) => i.tab === t.id));
+    const shown = (items ?? []).filter((i) => (type === 'all' || i.tab === type) && (status === 'both' || i.status === status));
+    return (_jsxs("div", { className: "flex flex-col gap-md", children: [_jsx("p", { className: "text-[var(--fg-2)]", children: "Done and skipped things leave your Q but stay in everyone else's." }), _jsxs("div", { className: "seg my-sm", children: [_jsx(Pick, { label: "Type", value: type, onChange: setType, options: [{ id: 'all', label: 'All types' }, ...tabs.map((t) => ({ id: t.id, label: sentence(t.many) }))] }), _jsx(Pick, { label: "Status", value: status, onChange: setStatus, options: [{ id: 'both', label: 'Done and skipped' }, { id: 'done', label: 'Done' }, { id: 'dismissed', label: 'Skipped' }] })] }), err && _jsx("p", { role: "alert", children: err }), items === null && !err && _jsx("p", { className: "text-[var(--fg-2)]", children: "Loading\u2026" }), items && shown.length === 0 && _jsx("p", { className: "text-[var(--fg-2)]", children: items.length ? 'Nothing matches these filters.' : 'Nothing done or skipped yet.' }), shown.length > 0 && (_jsx("ul", { className: group, children: shown.map((i, n) => {
+                    const t = TABS.find((x) => x.id === i.tab);
+                    return (_jsxs("li", { className: `flex min-h-[64px] items-center gap-md px-md py-sm ${n ? rule : ''}`, children: [_jsx("span", { "data-page": i.tab, className: "h-11 w-11 shrink-0 overflow-hidden rounded-[12px]", children: i.image_url ? _jsx("img", { src: i.image_url, alt: "", className: "h-11 w-11 object-cover" }) : _jsx(Pattern, { tab: i.tab, kind: i.kind, title: i.title, className: "h-11 w-11 bg-[var(--ground)]" }) }), _jsxs("span", { className: "flex min-w-0 flex-1 flex-col", children: [_jsx("span", { className: "truncate", children: i.title }), _jsxs("span", { className: "truncate text-sm text-[var(--fg-2)]", children: [sentence(t?.one ?? 'thing'), " \u00B7 ", i.status === 'done' ? 'Done' : 'Skipped'] })] }), i.status === 'dismissed' && _jsx("button", { onClick: () => api.setStatus(i.id, 'to_do').then(load), className: "h-9 shrink-0 rounded-full px-md text-sm ring-1 ring-[var(--fg-2)]", children: "Restore" })] }, i.id));
+                }) }))] }));
+}
+// Grouped rows on one rounded panel, like a phone's settings, in the pill-and-check language.
+export const group = 'flex flex-col overflow-hidden rounded-[24px] bg-[var(--panel)]';
+export const row = 'flex min-h-[56px] items-center justify-between gap-md px-lg';
+export const rule = 'border-t border-[color-mix(in_srgb,var(--fg-2)_22%,transparent)]';
+export const heading = 'px-lg text-sm font-medium text-[var(--fg-2)]';
+export const chevron = _jsx("svg", { width: "8", height: "14", viewBox: "0 0 8 14", fill: "none", "aria-hidden": "true", className: "text-[var(--fg-2)]", children: _jsx("path", { d: "M1.5 1.5L6.5 7l-5 5.5", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }) });
+function ProfileTab({ first, last, setFirst, setLast, changed, save, msg, email, onSignOut }) {
+    const [me, setMe] = useState(null);
+    const [adding, setAdding] = useState(false);
+    const [place, setPlace] = useState({ label: '', address: '' });
+    const [note, setNote] = useState('');
+    const load = () => { account.me().then(setMe).catch(() => { }); };
+    useEffect(() => { load(); }, []);
+    const initials = ((first[0] ?? '') + (last[0] ?? '')).toUpperCase() || email[0]?.toUpperCase();
+    async function addHome(e) {
+        e.preventDefault();
+        setNote('Looking it up…');
+        const at = await geocode(place.address).catch(() => null);
+        if (!at) {
+            setNote(`Couldn't find "${place.address}". Try a town and state.`);
+            return;
+        }
+        await account.addHome(place.label, place.address, at);
+        setNote('');
+        setAdding(false);
+        setPlace({ label: '', address: '' });
+        load();
+    }
+    return (_jsxs("div", { className: "flex flex-col gap-xl pt-sm", children: [_jsxs("div", { className: "flex items-center gap-lg", children: [_jsx("span", { className: "flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full bg-[var(--fg)] text-2xl font-medium text-[var(--ground)]", children: initials }), _jsxs("span", { className: "flex min-w-0 flex-col", children: [_jsx("span", { className: "truncate text-[28px] leading-tight font-light tracking-[-0.5px]", children: [first, last].filter(Boolean).join(' ') }), _jsx("span", { className: "truncate text-[var(--fg-2)]", children: email })] })] }), _jsxs("form", { onSubmit: save, className: "flex flex-col gap-sm", children: [_jsx("h3", { className: heading, children: "Name" }), _jsxs("div", { className: group, children: [_jsxs("label", { className: row, children: [_jsx("span", { className: "text-[var(--fg-2)]", children: "First" }), _jsx("input", { required: true, value: first, onChange: (e) => setFirst(e.target.value), autoComplete: "given-name", className: "min-w-0 flex-1 bg-transparent text-right outline-none" })] }), _jsxs("label", { className: `${row} ${rule}`, children: [_jsx("span", { className: "text-[var(--fg-2)]", children: "Last" }), _jsx("input", { value: last, onChange: (e) => setLast(e.target.value), autoComplete: "family-name", className: "min-w-0 flex-1 bg-transparent text-right outline-none" })] })] }), _jsx("p", { className: "px-lg pt-xs text-sm leading-relaxed text-[var(--fg-2)]", children: msg || 'Your first name is how people in your shared Qs see what you share.' }), changed && _jsx("button", { className: "h-12 rounded-full bg-[var(--fg)] font-medium text-[var(--ground)]", children: "Save name" })] }), _jsxs("div", { className: "flex flex-col gap-sm", children: [_jsx("h3", { className: heading, children: "Homes" }), _jsxs("ul", { className: group, children: [me?.homes.map((h, i) => (_jsxs("li", { className: `${row} ${i ? rule : ''}`, children: [_jsx("span", { children: h.label }), _jsx("button", { onClick: () => account.removeHome(h.id).then(load), "aria-label": `Remove ${h.label}`, className: "flex h-8 w-8 items-center justify-center rounded-full text-[var(--fg-2)]", children: _jsx("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", children: _jsx("path", { d: "M6 6l12 12M18 6L6 18", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round" }) }) })] }, h.id))), _jsx("li", { className: me?.homes.length ? rule : '', children: adding ? (_jsxs("form", { onSubmit: addHome, className: "flex flex-col", children: [_jsx("input", { autoFocus: true, required: true, value: place.label, onChange: (e) => setPlace({ ...place, label: e.target.value }), placeholder: "Name, like Tahoe", className: `${row} bg-transparent outline-none placeholder:text-[var(--fg-2)]` }), _jsxs("div", { className: `${row} ${rule} pr-[6px]`, children: [_jsx("input", { required: true, value: place.address, onChange: (e) => setPlace({ ...place, address: e.target.value }), placeholder: "Town or address", className: "min-w-0 flex-1 bg-transparent outline-none placeholder:text-[var(--fg-2)]" }), _jsx("button", { className: "h-11 shrink-0 rounded-full bg-[var(--fg)] px-lg text-sm font-medium text-[var(--ground)]", children: "Add" })] })] })) : (_jsx("button", { onClick: () => setAdding(true), className: `${row} w-full font-medium text-[var(--label)]`, children: _jsxs("span", { className: "flex items-center gap-sm", children: [_jsx("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", children: _jsx("path", { d: "M12 5v14M5 12h14", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round" }) }), "Add a home"] }) })) })] }), _jsx("p", { className: "px-lg pt-xs text-sm leading-relaxed text-[var(--fg-2)]", children: note || `Places within ${me?.member.local_miles ?? 100} miles of a home show in Places. Up to ${me?.member.road_trip_miles ?? 300} miles is a road trip.` })] }), _jsx("button", { onClick: onSignOut, className: "h-14 rounded-full font-medium ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)]", children: "Sign out" })] }));
 }

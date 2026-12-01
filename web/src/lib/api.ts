@@ -32,6 +32,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   pile: (tab: TabId, status = 'to_do') => call<PileResponse>(`/pile?tab=${tab}&status=${status}`),
+  // Every tab at once: Account › Activity lists done and skipped things.
+  activity: (status: 'done' | 'dismissed') => call<PileResponse>(`/pile?status=${status}`),
   search: (q: string) => call<PileResponse>(`/search?q=${encodeURIComponent(q)}`),
   item: (id: string) => call<{ item: Item; sightings: Sighting[] }>(`/items/${id}`),
   setStatus: (id: string, status: Item['status']) => call(`/items/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),

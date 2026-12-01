@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-const panel = 'absolute z-10 mt-xs flex min-w-[220px] max-h-[60vh] overflow-y-auto flex-col gap-xs rounded-sm bg-[var(--ground)] p-md shadow-[10px_10px_30px_0px_rgba(0,0,0,0.25)] ring-1 ring-[var(--fg-2)]';
+// eslint-disable-next-line
+export const panel = 'absolute z-10 mt-xs flex min-w-[220px] max-h-[60vh] overflow-y-auto flex-col gap-xs rounded-sm bg-[var(--ground)] p-md shadow-[10px_10px_30px_0px_rgba(0,0,0,0.25)] ring-1 ring-[var(--fg-2)]';
 
 // A trigger with a panel under it. Closes on outside tap or Escape.
 export function Popover({ trigger, label, align = 'left', children }: {
@@ -17,23 +18,25 @@ export function Popover({ trigger, label, align = 'left', children }: {
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
   }, [open]);
+  // The open menu hangs off its row: the pill (or the Showing row) loses its bottom corners and the menu
+  // continues it, full width, square at the top and rounded at the bottom.
+  const anchor = box.current?.closest('.seg, .menu-row') as HTMLElement | null | undefined;
+  useEffect(() => {
+    if (!anchor) return;
+    if (open) anchor.dataset.open = ''; else delete anchor.dataset.open;
+    return () => { delete anchor.dataset.open; };
+  }, [open, anchor]);
+  const cls = anchor
+    ? 'menu-panel absolute inset-x-0 top-full z-20 flex max-h-[60vh] flex-col overflow-y-auto rounded-b-[22px] p-sm'
+    : `absolute z-20 top-full mt-[6px] flex min-w-[240px] max-h-[60vh] flex-col overflow-y-auto rounded-[22px] bg-[color-mix(in_srgb,var(--ground)_82%,black)] p-sm shadow-[0_16px_36px_rgba(0,0,0,0.35)] ${align === 'right' ? 'right-0' : 'left-0'}`;
   return (
-    <span ref={box} className="relative inline-block">
+    <span ref={box} className={anchor ? '' : 'relative inline-block'}>
       {trigger(open, () => setOpen(!open))}
       {open && (
-        <div role="group" aria-label={label} className={`${panel} ${align === 'right' ? 'right-0' : 'left-0'}`}>
+        <div role="group" aria-label={label} className={cls}>
           {children(() => setOpen(false))}
         </div>
       )}
     </span>
-  );
-}
-
-export function Check({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: ReactNode }) {
-  return (
-    <label className="flex cursor-pointer items-center gap-sm py-[2px] text-base">
-      <input type="checkbox" checked={checked} onChange={onChange} className="h-4 w-4 shrink-0 accent-[var(--fg)]" />
-      <span className="flex-1">{children}</span>
-    </label>
   );
 }
