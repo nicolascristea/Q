@@ -270,7 +270,7 @@ export default function App() {
         )}
         {view.kind === 'tab' && data && (
           items.length === 0
-            ? <p className="text-lg text-[var(--fg-2)]">Nothing here yet.</p>
+            ? <p className="text-lg text-[var(--fg-2)]">Nothing in your Q here yet. Tap + to add something.</p>
             : view.tab === 'travel' ? travel(items)
             : view.tab === 'events' && eventView === 'calendar' ? <EventCalendar items={items} onOpen={setOpen} />
             : grid(items)

@@ -28,13 +28,13 @@ export function SignIn() {
   }
 
   const requestAccessHref = `mailto:${REQUEST_ACCESS_EMAIL}?subject=${encodeURIComponent('Q access request')}&body=${encodeURIComponent(
-    `Hi, I'd like to join Q.${email ? `\n\nMy email: ${email}` : ''}`,
+    `Hi, I'd like my own Q.${email ? `\n\nMy email: ${email}` : ''}`,
   )}`;
 
   return (
     <main className="mx-auto flex min-h-screen max-w-[450px] flex-col justify-center px-md tablet:px-lg">
       <h1 className="flex justify-center"><Logo size={84} /></h1>
-      <p className="mt-md text-center text-lg text-[var(--fg-2)]">Everything you meant to watch, visit, read and try.</p>
+      <p className="mt-md text-center text-lg text-[var(--fg-2)]">Your queue of things to read, watch, listen to and visit.</p>
       {state === 'sent' ? (
         <form onSubmit={verify} className="mt-xl flex flex-col gap-sm">
           <p className="text-lg" role="status">Check {email}. Type the code from the email here, or open the link in the email.</p>

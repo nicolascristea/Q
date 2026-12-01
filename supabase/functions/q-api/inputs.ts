@@ -1,5 +1,5 @@
 // Ways in for everyone, not just Nick's iCloud folder: the Add screen, the home-screen share target,
-// the iPhone "Send to Q" Shortcut (personal token) and email-in all end up here.
+// the iPhone "Add to your Q" Shortcut (personal token) and email-in all end up here.
 // Each upload becomes a queued capture (status 'new') owned by the sender. The Mac mini run reads queued
 // captures and extracts items on Nick's Claude plan, so non-owners have a daily cap (members.daily_upload_cap).
 
@@ -48,14 +48,14 @@ export async function ingest(
   sql: postgres.Sql, admin: SupabaseClient, userId: string, source: 'web' | 'shortcut' | 'email', u: Upload,
 ): Promise<IngestResult> {
   const left = await remainingToday(sql, userId);
-  if (left !== null && left <= 0) return { status: 'over_cap', error: 'daily limit reached, try again tomorrow' };
+  if (left !== null && left <= 0) return { status: 'over_cap', error: "You've reached today's limit. Try again tomorrow." };
 
   const url = u.url ? u.url.slice(0, 1000) : null;
   const note = [u.note?.trim(), url && !isInstagram(url) ? url : null].filter(Boolean).join('\n').slice(0, 1000) || null;
   const igUrl = isInstagram(url) ? url : null;
 
   if (!u.bytes) {
-    if (!url && !note) return { status: 'rejected', error: 'send a screenshot or a link' };
+    if (!url && !note) return { status: 'rejected', error: 'Add a screenshot or a link.' };
     const [row] = await sql`
       insert into catch.captures (source, owner_id, ig_post_url, note, status)
       values (${source}, ${userId}, ${igUrl}, ${note}, 'new') returning id`;
@@ -114,7 +114,7 @@ export async function uploadsFromForm(form: FormData): Promise<Upload[]> {
   const str = (k: string) => { const v = form.get(k); return typeof v === 'string' ? v : null; };
   const url = firstLink(str('url'), str('text'), str('title'));
   const text = str('text');
-  // Keep only real images. The Send to Q Shortcut sends whatever was shared as a file too, so a shared web page
+  // Keep only real images. The older Send to Q Shortcut sends whatever was shared as a file too, so a shared web page
   // arrives as HTML alongside its link in `text`; dropping it turns the share into a link-only capture.
   const images: Upload[] = [];
   for (const f of form.getAll('file')) {
