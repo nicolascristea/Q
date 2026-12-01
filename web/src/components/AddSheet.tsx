@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { QMark } from './Logo';
 import { inputs, type Backlog, type Capture } from '../lib/api';
+import { hold } from '../lib/offline';
 import { BACKLOG_MAX, startBacklog, useBacklogSend } from '../lib/backlog';
 
 // Things shared from another app arrive via the service worker, which parks them in a cache (see public/sw.js).
@@ -60,6 +61,13 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
     e?.preventDefault();
     if (busy) return;
     if (!link.trim() && files.length === 0) { setMsg({ text: 'Paste a link or choose a screenshot.', ok: false }); return; }
+    // Offline, a link (not a screenshot) waits on this phone and goes when it's back online.
+    if (!navigator.onLine && link.trim() && files.length === 0) {
+      hold({ link: link.trim(), note: note.trim(), at: Date.now() });
+      setMsg({ ok: true, text: "You're offline. It's saved on this phone and goes to your Q when you're back." });
+      setLink(''); setNote(''); setNoting(false);
+      return;
+    }
     setBusy(true); setMsg(null);
     const form = new FormData();
     if (link.trim()) form.set('text', link.trim());
@@ -77,7 +85,7 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
       setLink(''); setNote(''); setNoting(false); setFiles([]);
       if (picker.current) picker.current.value = '';
       load();
-    } catch (err) { setMsg({ ok: false, text: navigator.onLine ? (err as Error).message : "You're offline. Your link is still here, so try again when you're back." }); }
+    } catch (err) { setMsg({ ok: false, text: navigator.onLine ? (err as Error).message : files.length ? "You're offline. Screenshots need a connection, so try again when you're back." : "You're offline. Your link is still here, so try again when you're back." }); }
     finally { setBusy(false); }
   }
 

@@ -100,6 +100,9 @@ export const inputs = {
     return body as { results: IngestResult[]; queued: number; remaining_today: number | null };
   },
   recent: () => call<{ captures: Capture[]; remaining_today: number | null }>('/captures'),
+  // Something Q couldn't read: read it again, or take it away.
+  retry: (id: string) => call(`/captures/${id}/retry`, { method: 'POST', body: '{}' }),
+  remove: (id: string) => call(`/captures/${id}/remove`, { method: 'POST', body: '{}' }),
   // How far along this person's backlog is. `left` is null for the owner, who has no limit.
   backlog: () => call<Backlog>('/captures/backlog'),
   tokens: () => call<{ tokens: Token[] }>('/tokens'),
