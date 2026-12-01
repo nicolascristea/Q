@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ItemCard } from '../components/ItemCard';
+import { Onboarding } from '../components/Onboarding';
 import { Logo, QMark } from '../components/Logo';
 import { group, heading, row, rowAction, rule, tick, pillField, pillInput, GoButton } from '../components/ui';
 import { Toast } from '../components/edge/Toast';
@@ -22,6 +23,11 @@ const Qm = () => <QMark weight="regular" />;
 export type Screen = { id: string; title: string; scenario: string; page: string; render: () => ReactNode };
 
 export const SCREENS: Screen[] = [
+  {
+    id: 'onboarding', page: 'account', title: 'Welcome (the real first-run screen)',
+    scenario: 'The live Onboarding component, now with the Q centred over the welcome like the sign-in and invite screens.',
+    render: () => <Page page="account" list={false}><Onboarding initial={{ first: '', last: '' }} onDone={noop} /></Page>,
+  },
   {
     id: 'undo-done', page: 'places', title: 'Undo after Mark done',
     scenario: 'You tap Mark done (twice) on Tartine, the sheet closes, the card leaves Places. A toast lets you take it back for 6 seconds. Same toast for Skip and Delete.',

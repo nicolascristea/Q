@@ -41,10 +41,13 @@ function ProfileStep({ initial, onDone }: { initial: { first: string; last: stri
 
   return (
     <main className="mx-auto flex min-h-[100dvh] max-w-[440px] flex-col justify-center gap-xl px-lg py-xl">
-      <Logo size={48} />
-      <div className="flex flex-col gap-xs">
-        <h1 className="text-[38px] leading-tight font-light tracking-[-1px]">Welcome to your <QMark weight="light" /></h1>
-        <p className="text-[var(--fg-2)]">Your name, and where you live. That's it.</p>
+      {/* The Q centred over the welcome, like the sign-in and invite screens. */}
+      <div className="flex flex-col items-center gap-lg text-center">
+        <Logo size={72} />
+        <div className="flex flex-col gap-xs">
+          <h1 className="text-[38px] leading-tight font-light tracking-[-1px]">Welcome to your <QMark weight="light" /></h1>
+          <p className="text-[var(--fg-2)]">Your name, and where you live. That's it.</p>
+        </div>
       </div>
       <form onSubmit={save} className="flex flex-col gap-xl">
         <div className="flex flex-col gap-sm">

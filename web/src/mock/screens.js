@@ -1,5 +1,6 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
 import { ItemCard } from '../components/ItemCard';
+import { Onboarding } from '../components/Onboarding';
 import { Logo, QMark } from '../components/Logo';
 import { group, heading, row, rowAction, rule, tick, pillField, pillInput, GoButton } from '../components/ui';
 import { Toast } from '../components/edge/Toast';
@@ -16,6 +17,11 @@ const ramen = item('r', 'Marufuku Ramen', 'places', { address: '1581 Webster St,
 // A Q in a line of text, the way the app writes the names of Qs.
 const Qm = () => _jsx(QMark, { weight: "regular" });
 export const SCREENS = [
+    {
+        id: 'onboarding', page: 'account', title: 'Welcome (the real first-run screen)',
+        scenario: 'The live Onboarding component, now with the Q centred over the welcome like the sign-in and invite screens.',
+        render: () => _jsx(Page, { page: "account", list: false, children: _jsx(Onboarding, { initial: { first: '', last: '' }, onDone: noop }) }),
+    },
     {
         id: 'undo-done', page: 'places', title: 'Undo after Mark done',
         scenario: 'You tap Mark done (twice) on Tartine, the sheet closes, the card leaves Places. A toast lets you take it back for 6 seconds. Same toast for Skip and Delete.',
