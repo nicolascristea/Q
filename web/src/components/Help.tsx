@@ -2,7 +2,7 @@ import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { QMark } from './Logo';
 
 // Help: how to get things into Q from a phone. Keep the steps in line with what the app supports:
-// Android gets Q in its share sheet (Web Share Target, once installed); iPhone doesn't, so it uses Mail, or a Send to Q shortcut that emails it.
+// Android gets Q in its share sheet (Web Share Target, once installed); iPhone doesn't, so it uses the ready-made Send to Q Shortcut (with a key), or Mail.
 export const EMAIL_IN = 'add@in.selflux.com';
 
 const label = 'text-sm tracking-[0.08em] uppercase text-[var(--label)]';
@@ -66,21 +66,19 @@ export function Help({ onSettings }: { onSettings: () => void }) {
           <li><QMark /> opens on Add with the screenshot or link ready. Tap Send to <QMark />.</li>
         </Steps>
         <Steps title="iPhone">
-          <li>iPhone doesn't let websites appear in the Share menu, so you add a small Send to <QMark /> shortcut once (<See to="send-to-q">how</See>). After that, Send to <QMark /> is in the Share menu.</li>
+          <li>iPhone doesn't let websites appear in the Share menu, so you install the Send to <QMark /> shortcut once (<See to="send-to-q">how</See>). After that, Send to <QMark /> is in the Share menu.</li>
           <li>Or, without setting anything up: tap Share, pick Mail and send it to {addr} (<See to="email">more on email</See>).</li>
         </Steps>
       </Faq>
 
       <Faq id="send-to-q" q={<>How do I put Send to <QMark weight="medium" /> in my iPhone's Share menu?</>}>
-        <p>You make a one-action shortcut that emails whatever you share to <QMark />. It takes about a minute, and there's nothing to install.</p>
-        <Steps title="iPhone (Shortcuts app)">
-          <li>Open Shortcuts, tap +, and name the shortcut Send to <QMark />.</li>
-          <li>Tap the ⓘ button (or the name at the top), turn on Show in Share Sheet, and set it to receive only Images and URLs.</li>
-          <li>Add the action Send Email. Set the recipient to {addr}, then tap the message area and pick Shortcut Input.</li>
-          <li>Tap the arrow on Send Email. Set From to the address you sign in to <QMark /> with (mail from any other address is ignored), and turn off Show Compose Sheet so it sends without asking.</li>
-          <li>Try it: in Photos or Safari, tap Share, then Send to <QMark />. The first time, allow it to send mail. You'll see it on the Add page under Recently sent, and it's read with the rest of your catches.</li>
+        <p><QMark /> has a ready-made shortcut. You install it once and give it your key, a private password that tells <QMark /> the things you send are yours.</p>
+        <Steps title="iPhone">
+          <li>On your iPhone, open <QMark />, go to <button onClick={onSettings} className="underline underline-offset-4">Settings</button>, Add from your phone, and tap Make a key, then Copy key.</li>
+          <li>On the same page, tap Get the Send to <QMark /> shortcut, then Add Shortcut. When it asks for your key, paste it.</li>
+          <li>Try it: in Photos or Safari, tap Share, then Send to <QMark />. The first time, tap Allow. You'll see it on the Add page under Recently sent, and it's read with the rest of your catches.</li>
         </Steps>
-        <p className="text-sm text-[var(--fg-2)]">There's also a way that skips email and uses a personal key instead. It's more setup and works the same, so most people won't need it. It's under <button onClick={onSettings} className="underline underline-offset-4">Settings</button>, Add from your phone.</p>
+        <p className="text-sm text-[var(--fg-2)]">Rather not use a key? You can make a shortcut that emails things to {addr} instead. The steps are in Settings under "No key? Use email instead", or just use Mail (<See to="email">more on email</See>).</p>
       </Faq>
 
       <Faq id="email" q={<>Can I email things to <QMark weight="medium" />?</>}>
