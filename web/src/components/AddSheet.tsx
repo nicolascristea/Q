@@ -53,7 +53,7 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
     setBusy(true); setMsg(null);
     const form = new FormData();
     if (link.trim()) form.set('text', link.trim());
-    if (note.trim()) form.set('note', note.trim());
+    if (note.trim() && files.length <= 1) form.set('note', note.trim());
     files.forEach((f) => form.append('file', f));
     try {
       const r = await inputs.add(form);
@@ -124,8 +124,8 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
             </div>
           )}
 
-          {/* A note only makes sense once there's something to attach it to: a typed link or picked screenshots. */}
-          {(link.trim() !== '' || files.length > 0) && (noting
+          {/* A note belongs to one thing: a single link or a single screenshot. With several screenshots there's no note. */}
+          {(link.trim() !== '' || files.length > 0) && files.length <= 1 && (noting
             ? <input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Dea says the ramen is worth the queue" aria-label="Note"
                 className={`h-14 rounded-full px-lg outline-none placeholder:text-[var(--ground)] placeholder:opacity-55 ${soft}`} />
             : <button onClick={() => setNoting(true)} className="flex items-center gap-sm self-start text-base font-medium opacity-80">
