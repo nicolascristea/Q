@@ -18,20 +18,32 @@ export function ItemCard({ item, onOpen }: { item: Item; onOpen: () => void }) {
   return (
     <article className={`flex flex-col overflow-hidden rounded-sm bg-[var(--panel)] shadow-inset-subtle transition-opacity duration-200 ${item.status === 'done' ? 'opacity-60' : ''}`}>
       <button onClick={onOpen} className="text-left" aria-label={`Open ${item.title}`}>
-        {item.image_url ? (
-          <CropImage src={item.image_url} className="w-full" />
-        ) : (
-          <Pattern tab={item.tab} kind={item.kind} title={item.title} className="aspect-[2/1] w-full" />
-        )}
+        <div className="relative">
+          {item.image_url ? (
+            <CropImage src={item.image_url} className="w-full" />
+          ) : (
+            <Pattern tab={item.tab} kind={item.kind} title={item.title} className="aspect-[2/1] w-full" />
+          )}
+          {shared && <OnImage>Shared by {shared.by} in {shared.group}</OnImage>}
+          {mineIn && <OnImage>Shared with {mineIn.group}</OnImage>}
+        </div>
         <div className="flex flex-col gap-xs p-md">
           <Status item={item} />
           <h3 className={`text-lg leading-6 font-medium ${item.status === 'done' ? 'line-through decoration-1' : ''}`}>{item.title}</h3>
           {place && <p className="text-sm text-[var(--fg-2)]">{place}</p>}
-          {shared && <p className="text-sm text-[var(--fg-2)]">Shared by {shared.by} in {shared.group}</p>}
-          {mineIn && <p className="text-sm text-[var(--fg-2)]">Shared with {mineIn.group}</p>}
         </div>
       </button>
     </article>
+  );
+}
+
+// Who shared it, pinned top left on the picture. A dark frosted pill so it reads over any photo or pattern.
+export function OnImage({ children, big = false }: { children: React.ReactNode; big?: boolean }) {
+  return (
+    <span className={`absolute flex items-center gap-xs rounded-full bg-black/60 font-medium text-white backdrop-blur-sm ${big ? 'top-[16px] left-md max-w-[calc(100%-90px)] px-md py-sm text-sm' : 'top-sm left-sm max-w-[calc(100%-16px)] px-sm py-[3px] text-xs'}`}>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5" /><circle cx="17" cy="9" r="2.5" /><path d="M17 14.5c2.3 0 4 1.5 4.6 4" /></svg>
+      <span className="truncate">{children}</span>
+    </span>
   );
 }
 

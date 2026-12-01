@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, groups as groupsApi, type Group, type Item, type Sighting } from '../lib/api';
-import { Status } from './ItemCard';
+import { OnImage, Status } from './ItemCard';
 import { CropImage } from './CropImage';
 import { KINDS } from '../lib/kinds';
 import { Pattern } from './Pattern';
@@ -48,10 +48,13 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
         </button>
       </div>
 
-      {hero
-        ? <div className="flex aspect-[4/3] items-center overflow-hidden bg-[var(--panel)]"><CropImage src={hero} alt="" className="w-full" /></div>
-        : item ? <Pattern tab={item.tab} kind={item.kind} title={item.title} className="aspect-[4/3] w-full" />
-        : <div className="aspect-[4/3] bg-[var(--panel)]" />}
+      <div className="relative">
+        {hero
+          ? <div className="flex aspect-[4/3] items-center overflow-hidden bg-[var(--panel)]"><CropImage src={hero} alt="" className="w-full" /></div>
+          : item ? <Pattern tab={item.tab} kind={item.kind} title={item.title} className="aspect-[4/3] w-full" />
+          : <div className="aspect-[4/3] bg-[var(--panel)]" />}
+        {sharedBy.length > 0 && <OnImage big>Shared by {sharedBy.map((s) => s.by).join(', ')} in {sharedBy[0].group}</OnImage>}
+      </div>
 
       <div className="flex flex-col gap-xl px-lg pt-lg pb-[calc(30px+env(safe-area-inset-bottom))]">
         {error && <p role="alert" className="rounded-sm bg-[var(--panel)] p-md text-sm">{error}</p>}
@@ -69,7 +72,6 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                   <span>{item.address}</span>
                 </a>
               )}
-              {sharedBy.length > 0 && <p className="text-sm text-[var(--fg-2)]">Shared by {sharedBy.map((s) => s.by).join(', ')} in {sharedBy[0].group}</p>}
             </header>
 
             {/* The one thing you came to do: add it, or tick it off. */}
