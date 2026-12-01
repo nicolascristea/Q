@@ -2,6 +2,7 @@ import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { QMark } from './Logo';
 import { useState } from 'react';
 import { inputs } from '../lib/api';
+import { rowAction } from './ui';
 // Both shortcuts are built by tools/build_shortcuts.py and signed on a Mac with `shortcuts sign --mode anyone`.
 export const SHORTCUTS = {
     share: { name: 'Add to your Q', url: '/add-to-your-q.shortcut' },
@@ -65,6 +66,6 @@ export function GetShortcut({ which = 'share', onMade, compact }) {
         }).catch((e) => setMsg(e.message));
     }
     if (compact && !key)
-        return _jsx("button", { onClick: get, className: "h-10 shrink-0 rounded-full bg-[var(--fg)] px-md text-sm font-medium text-[var(--ground)]", children: "Get shortcut" });
+        return _jsx("button", { onClick: get, className: rowAction, children: "Get shortcut" });
     return (_jsxs("div", { className: "flex flex-col gap-sm", children: [_jsx("button", { onClick: get, className: "flex h-10 items-center self-start rounded-sm bg-[var(--fg)] px-md font-medium text-[var(--ground)]", children: _jsxs("span", { children: ["Get the ", name.slice(0, -1), _jsx(QMark, {}), " shortcut"] }) }), key && (_jsxs("div", { className: "flex flex-col gap-sm rounded-sm bg-[var(--panel)] p-md shadow-inset-subtle", children: [_jsxs("p", { children: [_jsx("strong", { className: "font-medium", children: "This is your key." }), " ", msg, " When the shortcut asks for your key, paste it there."] }), _jsx("code", { className: "font-mono break-all select-all", children: key }), _jsx("button", { onClick: () => copyText(key).then((ok) => setMsg(ok ? 'Your key is copied.' : 'Press and hold the key, then tap Copy.')), className: "h-10 self-start rounded-sm border border-[var(--fg)] px-md font-medium", children: "Copy key" }), _jsx("p", { className: "text-sm text-[var(--fg-2)]", children: "Keep it private. It's shown only this once." })] })), !key && msg && _jsx("p", { role: "status", className: "text-sm", children: msg })] }));
 }

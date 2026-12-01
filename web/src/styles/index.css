@@ -72,8 +72,9 @@
 [data-page="products"] { --ground: var(--color-purple); --fg-2: var(--color-light-cyan); --label: var(--color-yellow); }
 [data-page="articles"] { --ground: var(--color-ink); --label: var(--color-blue); }
 [data-page="content"] { --ground: var(--color-charcoal); --label: var(--color-green); }
-/* Help, Shared Qs and Account: slate, so they don't borrow a tab's colour. Yellow and green fall under 4.5:1 here, so the accent is light cyan. */
-[data-page="account"] { --ground: var(--color-slate-teal); --fg-2: var(--color-light-cyan); --label: var(--color-light-cyan); --panel: rgba(0, 0, 0, 0.16); }
+/* Sign-in, Help, Shared Qs and Account: dark slate (slate teal deepened with ink), so they don't borrow a tab's colour.
+   On #2a4245: light gray 8.6:1, cyan mist 6.2:1, yellow 6.9:1. */
+[data-page="account"] { --ground: color-mix(in srgb, var(--color-slate-teal) 60%, var(--color-ink)); --label: var(--color-yellow); }
 
 html, body, #root { min-height: 100%; }
 /* The app does its own pull to refresh (PullToRefresh), so the browser's reload-on-pull stays off. */

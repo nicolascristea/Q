@@ -4,6 +4,7 @@ import { sentence, TABS } from '../lib/tabs';
 import { geocode } from '../lib/geocode';
 import { Services } from './Services';
 import { Pattern } from './Pattern';
+import { group, heading, Message, row, rowAction, rule, Skeleton } from './ui';
 import { Popover } from './Popover';
 
 
@@ -90,8 +91,10 @@ function Activity() {
         <Pick label="Status" value={status} onChange={setStatus} options={[{ id: 'both', label: 'Done and skipped' }, { id: 'done', label: 'Done' }, { id: 'dismissed', label: 'Skipped' }]} />
       </div>
       {err && <p role="alert">{err}</p>}
-      {items === null && !err && <p className="text-[var(--fg-2)]">Loading…</p>}
-      {items && shown.length === 0 && <p className="text-[var(--fg-2)]">{items.length ? 'Nothing matches these filters.' : 'Nothing done or skipped yet.'}</p>}
+      {items === null && !err && <div role="status" aria-label="Loading" className={group}>{[0, 1, 2].map((i) => <div key={i} className={`${row} ${i ? rule : ''}`}><Skeleton className="h-4 w-2/5" /><Skeleton className="h-4 w-12" /></div>)}</div>}
+      {items && shown.length === 0 && (items.length
+        ? <Message seed="activity-filtered" title="Nothing matches these filters" />
+        : <Message seed="activity" title="Nothing done or skipped yet">When you mark something done or skip it, it leaves your lists and shows up here.</Message>)}
       {shown.length > 0 && (
         <ul className={group}>
           {shown.map((i, n) => {
@@ -103,7 +106,7 @@ function Activity() {
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col"><span className="truncate">{i.title}</span>
                   <span className="truncate text-sm text-[var(--fg-2)]">{sentence(t?.one ?? 'thing')} · {i.status === 'done' ? 'Done' : 'Skipped'}</span></span>
-                {i.status === 'dismissed' && <button onClick={() => api.setStatus(i.id, 'to_do').then(load)} className="h-9 shrink-0 rounded-full px-md text-sm ring-1 ring-[var(--fg-2)]">Restore</button>}
+                {i.status === 'dismissed' && <button onClick={() => api.setStatus(i.id, 'to_do').then(load)} className={rowAction}>Restore</button>}
               </li>
             );
           })}
@@ -112,13 +115,6 @@ function Activity() {
     </div>
   );
 }
-
-// Grouped rows on one rounded panel, like a phone's settings, in the pill-and-check language.
-export const group = 'flex flex-col overflow-hidden rounded-[24px] bg-[var(--panel)]';
-export const row = 'flex min-h-[56px] items-center justify-between gap-md px-lg';
-export const rule = 'border-t border-[color-mix(in_srgb,var(--fg-2)_22%,transparent)]';
-export const heading = 'px-lg text-sm font-medium text-[var(--fg-2)]';
-export const chevron = <svg width="8" height="14" viewBox="0 0 8 14" fill="none" aria-hidden="true" className="text-[var(--fg-2)]"><path d="M1.5 1.5L6.5 7l-5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
 function ProfileTab({ first, last, setFirst, setLast, changed, save, msg, email, onSignOut }: {
   first: string; last: string; setFirst: (v: string) => void; setLast: (v: string) => void; changed: boolean;
@@ -177,9 +173,9 @@ function ProfileTab({ first, last, setFirst, setLast, changed, save, msg, email,
             {adding ? (
               <form onSubmit={addHome} className="flex flex-col">
                 <input autoFocus required value={place.label} onChange={(e) => setPlace({ ...place, label: e.target.value })} placeholder="Name, like Tahoe" className={`${row} bg-transparent outline-none placeholder:text-[var(--fg-2)]`} />
-                <div className={`${row} ${rule} pr-[6px]`}>
+                <div className={`${row} ${rule}`}>
                   <input required value={place.address} onChange={(e) => setPlace({ ...place, address: e.target.value })} placeholder="Town or address" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-[var(--fg-2)]" />
-                  <button className="h-11 shrink-0 rounded-full bg-[var(--fg)] px-lg text-sm font-medium text-[var(--ground)]">Add</button>
+                  <button className={rowAction}>Add</button>
                 </div>
               </form>
             ) : (

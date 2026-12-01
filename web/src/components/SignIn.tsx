@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { Logo } from './Logo';
+import { Logo, QMark } from './Logo';
+import { GoButton, bigGhost, pillField, pillInput } from './ui';
 
 const REQUEST_ACCESS_EMAIL = 'nick@selflux.com';
 
+// Sign in with a code or link sent by email. /invite/ links land here too, with a welcome for the shared Q.
 export function SignIn() {
+  const invited = window.location.pathname.startsWith('/invite');
   const [email, setEmail] = useState('');
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [error, setError] = useState('');
@@ -13,18 +16,19 @@ export function SignIn() {
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    setState('sending');
+    if (!email.trim()) return;
+    setState('sending'); setError('');
     const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
-    if (error) { setError(error.message); setState('error'); } else setState('sent');
+    if (error) { setError(friendly(error.message)); setState('error'); } else setState('sent');
   }
 
   // The code works inside the home-screen app, where the emailed link would open in Safari instead.
   async function verify(e: React.FormEvent) {
     e.preventDefault();
-    setChecking(true);
-    setError('');
+    if (!code.trim()) return;
+    setChecking(true); setError('');
     const { error } = await supabase.auth.verifyOtp({ email, token: code.trim(), type: 'email' });
-    if (error) { setError(error.message); setChecking(false); }
+    if (error) { setError(friendly(error.message)); setChecking(false); }
   }
 
   const requestAccessHref = `mailto:${REQUEST_ACCESS_EMAIL}?subject=${encodeURIComponent('Q access request')}&body=${encodeURIComponent(
@@ -32,48 +36,52 @@ export function SignIn() {
   )}`;
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-[450px] flex-col justify-center px-md tablet:px-lg">
-      <h1 className="flex justify-center"><Logo size={84} /></h1>
-      <p className="mt-md text-center text-lg text-[var(--fg-2)]">Your queue of things to read, watch, listen to and visit.</p>
+    <main className="mx-auto flex min-h-[100dvh] max-w-[440px] flex-col justify-center gap-xl px-lg py-xl">
+      <div className="flex flex-col items-center gap-md text-center">
+        <h1><Logo size={84} /></h1>
+        <p className="text-lg text-[var(--fg-2)]">
+          {invited ? <>You've been invited to a shared <QMark />. Sign in with the email address the invite went to.</> : 'Your queue of things to read, watch, listen to and visit.'}
+        </p>
+      </div>
+
       {state === 'sent' ? (
-        <form onSubmit={verify} className="mt-xl flex flex-col gap-sm">
-          <p className="text-lg" role="status">Check {email}. Type the code from the email here, or open the link in the email.</p>
-          <label htmlFor="code" className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">Code</label>
-          <input
-            id="code" inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6,10}" value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\s/g, ''))}
-            className="h-10 rounded-sm bg-[var(--panel)] px-md text-lg tracking-[0.2em] shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]"
-            placeholder="123456"
-          />
-          <button type="submit" disabled={checking}
-            className="h-10 rounded-sm bg-light-gray font-medium text-ink transition-opacity duration-200 hover:opacity-90 disabled:opacity-60">
-            {checking ? 'Checking…' : 'Sign in'}
-          </button>
-          {error && <p className="text-sm text-[var(--fg)]" role="alert">{error}</p>}
-          <button type="button" onClick={() => { setState('idle'); setCode(''); setError(''); }} className="self-start text-sm text-[var(--fg-2)] underline underline-offset-4">
+        <form onSubmit={verify} className="flex flex-col gap-md">
+          <p role="status" className="px-lg text-center">We sent a code to <span className="font-medium">{email}</span>. Type it here, or open the link in the email.</p>
+          <div className={pillField}>
+            <input aria-label="Code" inputMode="numeric" autoComplete="one-time-code" autoFocus required pattern="[0-9]{6,10}" value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\s/g, ''))} placeholder="Code" className={`${pillInput} tracking-[0.2em]`} />
+            <GoButton label="Sign in" busy={checking} />
+          </div>
+          {error && <p role="alert" className="px-lg text-center text-sm">{error}</p>}
+          <button type="button" onClick={() => { setState('idle'); setCode(''); setError(''); }} className="self-center text-sm text-[var(--fg-2)] underline underline-offset-4">
             Use a different email
           </button>
         </form>
       ) : (
-        <form onSubmit={send} className="mt-xl flex flex-col gap-sm">
-          <label htmlFor="email" className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">Email</label>
-          <input
-            id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)}
-            className="h-10 rounded-sm bg-[var(--panel)] px-md text-lg shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]"
-            placeholder="you@example.com"
-          />
-          <button type="submit" disabled={state === 'sending'}
-            className="h-10 rounded-sm bg-light-gray font-medium text-ink transition-opacity duration-200 hover:opacity-90 disabled:opacity-60">
-            {state === 'sending' ? 'Sending…' : 'Send sign-in link'}
-          </button>
-          {state === 'error' && <p className="text-sm text-[var(--fg)]" role="alert">{error}</p>}
-          <p className="mt-sm text-sm text-[var(--fg-2)]">Q is invite-only. Not a member yet?</p>
-          <a href={requestAccessHref}
-            className="flex h-10 items-center justify-center rounded-sm bg-[var(--panel)] font-medium text-[var(--fg)] shadow-inset-subtle transition-opacity duration-200 hover:opacity-90">
-            Request access
-          </a>
+        <form onSubmit={send} className="flex flex-col gap-md">
+          <div className={pillField}>
+            <input aria-label="Email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)}
+              placeholder="Your email" className={pillInput} />
+            <GoButton label="Send sign-in code" busy={state === 'sending'} />
+          </div>
+          {state === 'error' && <p role="alert" className="px-lg text-center text-sm">{error}</p>}
+          {!invited && (
+            <div className="flex flex-col gap-sm pt-lg">
+              <p className="text-center text-sm text-[var(--fg-2)]">Q is invite-only. Not a member yet?</p>
+              <a href={requestAccessHref} className={bigGhost}>Request access</a>
+            </div>
+          )}
         </form>
       )}
     </main>
   );
+}
+
+// Supabase's messages, said the Q way.
+function friendly(msg: string): string {
+  if (/rate|security purposes|too many/i.test(msg)) return 'Too many tries. Wait a minute, then try again.';
+  if (/expired|invalid/i.test(msg)) return "That code didn't work. Check the newest email, or send a new code.";
+  if (/signups not allowed|not allowed|not found/i.test(msg)) return "That email isn't on Q yet. Ask a friend in Q to invite you, or request access.";
+  if (/fetch|network/i.test(msg)) return "Couldn't reach Q. Check your connection and try again.";
+  return msg;
 }

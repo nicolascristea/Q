@@ -21,6 +21,7 @@ import { Groups } from './components/Groups';
 import { Help } from './components/Help';
 import { Logo, LogoSpinner } from './components/Logo';
 import { PullToRefresh } from './components/PullToRefresh';
+import { CardSkeletons, Message, Skeleton, ghost, solid } from './components/ui';
 import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
 
@@ -39,16 +40,18 @@ function tripName(items: Item[]): string {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? items[0]?.title ?? 'Trip';
 }
 
-// What an empty list says: "No books to read in your Q yet."
+// What an empty list says: "No books to read yet".
 function emptyText(tab: TabId): string {
   const many = TABS.find((t) => t.id === tab)?.many ?? 'things';
-  return `No ${many} in your Q yet. Tap + to add one.`;
+  return `No ${many} yet`;
 }
 
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [view, setView] = useState<View>({ kind: 'tab', tab: 'places' });
   const [data, setData] = useState<PileResponse | null>(null);
+  // Which list the data belongs to, so switching tabs shows a skeleton instead of the last tab's things.
+  const [loadedKey, setLoadedKey] = useState('');
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -81,10 +84,12 @@ export default function App() {
   const load = useCallback(async () => {
     if (!session || !listing) return;
     setError('');
+    const key = view.kind === 'tab' ? view.tab : `q:${view.q}`;
     try {
       setData(view.kind === 'tab' ? await api.pile(view.tab) : await api.search(view.q));
+      setLoadedKey(key);
     } catch (e) {
-      setError((e as Error).message);
+      setError(navigator.onLine ? (e as Error).message : 'offline');
       setData(null);
     }
   }, [session, view, listing]);
@@ -105,9 +110,11 @@ export default function App() {
 
   // A type filter belongs to one list; clear it when you move to another tab or search.
   const viewKey = view.kind === 'tab' ? view.tab : view.kind === 'search' ? `q:${view.q}` : view.kind;
+  const loading = listing && !error && loadedKey !== viewKey;
   useEffect(() => { setPickedTypes([]); }, [viewKey]);
 
-  const page = view.kind === 'tab' ? view.tab : view.kind === 'search' ? 'default' : 'account';
+  // Sign-in, the welcome and the top-nav pages (Help, Shared Qs, Account) are slate; each tab has its own colour.
+  const page = !session || me?.member.onboarded_at === null || (view.kind !== 'tab' && view.kind !== 'search') ? 'account' : view.kind === 'tab' ? view.tab : 'default';
   useEffect(() => { document.body.dataset.page = page; }, [page]);
 
   if (session === undefined) return <main className="flex min-h-screen items-center justify-center"><LogoSpinner size={64} /></main>;
@@ -182,6 +189,8 @@ export default function App() {
   // Done and skipped things leave your own lists (they live in Account › Activity); search still finds them.
   const items = view.kind === 'tab' ? sorted.filter((i) => i.status === 'to_do') : sorted;
   // Pull down on a phone to fetch the list again, so catches filed since the page opened show up.
+  // Clear every filter on this list: all types, any distance, every Q.
+  const showEverything = () => { setPickedTypes([]); updateDistance({ ...distance, radius: null }); updatePrefs({ ...prefs, sources: [] }); };
   const refresh = () => Promise.all([load(), groupsApi.list().then((r) => setGroups(r.groups)).catch(() => {})]);
   return (
     <PullToRefresh onRefresh={refresh} enabled={listing && !open}>
@@ -234,7 +243,7 @@ export default function App() {
 
           </div>
           <div className="flex flex-col gap-sm">
-            <div className="menu-row">
+            <div className={`menu-row ${loading || error ? 'invisible' : ''}`}>
               <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}
                 count={items.length} tab={view.kind === 'tab' ? tabId : null} />
             <Popover label="Sort" align="right" trigger={(open, toggle) => (
@@ -271,15 +280,22 @@ export default function App() {
         </div>
       )}
 
-      {error && <p role="alert" className="rounded-sm bg-[var(--panel)] p-md">{error}</p>}
-
       <main className="flex flex-col gap-xl">
+        {listing && error && (
+          <Message role="alert" tab={page} seed={error} title={error === 'offline' ? "You're offline" : "Couldn't load your Q"}
+            action={<button onClick={load} className={ghost}>Try again</button>}>
+            {error === 'offline' ? 'Check your connection, then try again.' : error}
+          </Message>
+        )}
+        {loading && <>{view.kind === 'search' && <Skeleton className="h-10 w-2/3" />}<CardSkeletons /></>}
         {view.kind === 'groups' && <Groups />}
         {view.kind === 'profile' && <Profile name={{ first: me?.member.first_name ?? '', last: me?.member.last_name ?? '' }} email={email}
           onSaved={loadMe} onSignOut={() => supabase.auth.signOut()} />}
         {view.kind === 'help' && <Help />}
-        {view.kind === 'search' && (
-          <>
+        {view.kind === 'search' && !loading && !error && (
+          items.length === 0
+            ? <Message tab="content" seed={view.q} title={<>Nothing matching “{view.q}”</>}>Try fewer words, or a place, a person or a tag.</Message>
+            : <>
             <h2 className="text-[32px] font-light tracking-[-1px]">{countOf(items.length)} matching “{view.q}”</h2>
             {TABS.filter((t) => items.some((i) => i.tab === t.id)).map((t) => (
               <section key={t.id} className="flex flex-col gap-md">
@@ -289,9 +305,17 @@ export default function App() {
             ))}
           </>
         )}
-        {view.kind === 'tab' && data && (
+        {view.kind === 'tab' && data && !loading && (
           items.length === 0
-            ? <p className="text-lg text-[var(--fg-2)]">{emptyText(view.tab)}</p>
+            ? (data.items.some((i) => i.status === 'to_do')
+              ? <Message tab={view.tab} seed="filtered" title="Nothing matches these filters"
+                  action={<button onClick={showEverything} className={ghost}>Show everything</button>}>
+                  {countOf(data.items.filter((i) => i.status === 'to_do').length, view.tab)} are hidden by the type, distance or Q filters.
+                </Message>
+              : <Message tab={view.tab} seed="empty" title={emptyText(view.tab)}
+                  action={<button onClick={() => setAdding({ x: window.innerWidth / 2 - 62, y: window.innerHeight - 58 })} className={solid}>Add something</button>}>
+                  Paste a link or a screenshot, and Q works out what it is.
+                </Message>)
             : view.tab === 'travel' ? travel(items)
             : view.tab === 'events' && eventView === 'calendar' ? <EventCalendar items={items} onOpen={setOpen} />
             : grid(items)

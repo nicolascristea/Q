@@ -1,6 +1,7 @@
 import { QMark } from './Logo';
 import { useState } from 'react';
 import { inputs } from '../lib/api';
+import { rowAction } from './ui';
 
 // Both shortcuts are built by tools/build_shortcuts.py and signed on a Mac with `shortcuts sign --mode anyone`.
 export const SHORTCUTS = {
@@ -58,7 +59,7 @@ export function GetShortcut({ which = 'share', onMade, compact }: { which?: keyo
     }).catch((e) => setMsg((e as Error).message));
   }
 
-  if (compact && !key) return <button onClick={get} className="h-10 shrink-0 rounded-full bg-[var(--fg)] px-md text-sm font-medium text-[var(--ground)]">Get shortcut</button>;
+  if (compact && !key) return <button onClick={get} className={rowAction}>Get shortcut</button>;
   return (
     <div className="flex flex-col gap-sm">
       <button onClick={get} className="flex h-10 items-center self-start rounded-sm bg-[var(--fg)] px-md font-medium text-[var(--ground)]">

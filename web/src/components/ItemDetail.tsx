@@ -4,6 +4,7 @@ import { OnImage, Status } from './ItemCard';
 import { CropImage } from './CropImage';
 import { KINDS } from '../lib/kinds';
 import { Pattern } from './Pattern';
+import { Message, Skeleton, ghost, solid } from './ui';
 import { loadServices, mediaLinks } from '../lib/services';
 
 // A phone-first sheet: picture, the essentials, one main action, then links, sharing, where it was seen and details.
@@ -13,6 +14,8 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
   const [error, setError] = useState('');
   const [tagDraft, setTagDraft] = useState('');
   const [addingTag, setAddingTag] = useState(false);
+  // Done is final, so the first tap asks once more.
+  const [confirmDone, setConfirmDone] = useState(false);
   const [groups, setGroups] = useState<Group[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -52,13 +55,24 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
         {hero
           ? <div className="flex aspect-[4/3] items-center overflow-hidden bg-[var(--panel)]"><CropImage src={hero} alt="" className="w-full" /></div>
           : item ? <Pattern tab={item.tab} kind={item.kind} title={item.title} className="aspect-[4/3] w-full" />
-          : <div className="aspect-[4/3] bg-[var(--panel)]" />}
+          : <Skeleton className="aspect-[4/3] w-full rounded-none" />}
         {sharedBy.length > 0 && <OnImage big>Shared by {sharedBy.map((s) => s.by).join(', ')} in {sharedBy[0].group}</OnImage>}
       </div>
 
       <div className="flex flex-col gap-xl px-lg pt-lg pb-[calc(30px+env(safe-area-inset-bottom))]">
-        {error && <p role="alert" className="rounded-sm bg-[var(--panel)] p-md text-sm">{error}</p>}
-        {!item && !error && <p className="text-[var(--fg-2)]">Loading…</p>}
+        {error && !item && (
+          <Message role="alert" seed={id} title="Couldn't open this"
+            action={<div className="flex gap-sm"><button onClick={() => { setError(''); api.item(id).then(setData).catch((e) => setError(e.message)); }} className={ghost}>Try again</button><button onClick={close} className={solid}>Close</button></div>}>
+            {navigator.onLine ? error : "You're offline. Check your connection, then try again."}
+          </Message>
+        )}
+        {error && item && <p role="alert" className="rounded-[18px] bg-[var(--panel)] px-lg py-md text-sm">{error}</p>}
+        {!item && !error && (
+          <div role="status" aria-label="Loading" className="flex flex-col gap-md">
+            <Skeleton className="h-4 w-24" /><Skeleton className="h-9 w-4/5" /><Skeleton className="h-5 w-1/2" />
+            <Skeleton className="mt-sm h-12 w-full rounded-full" />
+          </div>
+        )}
         {item && (
           <>
             <header className="flex flex-col gap-sm">
@@ -82,7 +96,8 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                 {!item.saved && <button onClick={() => act(() => api.save(item.id))} className={`${primary} flex-1`}>Add to your Q</button>}
                 {item.status === 'done'
                   ? <p className="flex h-12 flex-1 items-center justify-center gap-xs rounded-full bg-[var(--panel)] font-medium text-[var(--fg-2)]">✓ You did this</p>
-                  : <button onClick={() => act(() => api.setStatus(item.id, 'done'))} className={`flex-1 ${item.saved ? primary : secondary}`}>Mark done</button>}
+                  : <button onClick={() => (confirmDone ? act(() => api.setStatus(item.id, 'done')) : setConfirmDone(true))} onBlur={() => setConfirmDone(false)}
+                      className={`flex-1 ${item.saved || confirmDone ? primary : secondary}`}>{confirmDone ? 'Tap again: done is for good' : 'Mark done'}</button>}
               </div>
             )}
 

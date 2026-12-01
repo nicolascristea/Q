@@ -2,14 +2,13 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { QMark } from './Logo';
 import { copyText, GetShortcut } from './SendToQ';
 import { inputs, type Token } from '../lib/api';
-import { group, row, rule, heading } from './Profile';
+import { group, row, rule, heading, note, rowAction } from './ui';
 
 // Help: getting things into Q from your phone comes first (shortcut, keys), then how-tos and feedback.
 // Same grouped rows as Account. Keep the steps in line with what the app supports.
 export const EMAIL_IN = 'add@in.selflux.com';
 // Where Feedback & suggestions goes. Nick asked for this address to be shown.
 const FEEDBACK = 'selflux@gmail.com';
-const note = 'px-lg pt-xs text-sm leading-relaxed text-[var(--fg-2)]';
 const day = (d: string) => new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 function Row({ title, sub, children, first }: { title: ReactNode; sub: ReactNode; children?: ReactNode; first?: boolean }) {
@@ -74,7 +73,7 @@ export function Help() {
               <li key={t.id} className={`${row} py-md ${i ? rule : ''}`}>
                 <span className="flex min-w-0 flex-col gap-[2px]"><span className="truncate">{t.name}</span>
                   <span className="text-sm text-[var(--fg-2)]">Made {day(t.created_at)}{t.last_used_at ? ` · used ${day(t.last_used_at)}` : ''}</span></span>
-                <button onClick={() => inputs.revokeToken(t.id).then(load)} className="h-10 shrink-0 rounded-full px-md text-sm font-medium ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)]">Turn off</button>
+                <button onClick={() => inputs.revokeToken(t.id).then(load)} className={rowAction}>Turn off</button>
               </li>
             ))}
           </ul>

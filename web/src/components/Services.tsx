@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { COUNTRIES, MUSIC_SERVICES, VIDEO_SERVICES, loadServices, saveServices, validLibrary, type ServicePrefs } from '../lib/services';
-import { Pick, group, row, rule, heading } from './Profile';
+import { Pick } from './Profile';
+import { group, row, rule, heading, note, tick } from './ui';
 
-const note = 'px-lg pt-xs text-sm leading-relaxed text-[var(--fg-2)]';
-const tick = <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true" className="shrink-0 text-[var(--label)]"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
 // One tappable row per service, ticked on the right when it's on.
 function Toggles({ items }: { items: { id: string; label: string; on: boolean; flip: () => void }[] }) {
