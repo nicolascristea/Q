@@ -1,4 +1,5 @@
 import type { Item } from '../lib/api';
+import { Pattern } from './Pattern';
 import { CropImage } from './CropImage';
 import { shortDate, when } from '../lib/when';
 
@@ -20,7 +21,7 @@ export function ItemCard({ item, onOpen }: { item: Item; onOpen: () => void }) {
         {item.image_url ? (
           <CropImage src={item.image_url} className="w-full" />
         ) : (
-          <div className="flex aspect-[2/1] w-full items-end bg-[var(--panel)] p-md text-[48px] leading-none font-black tracking-[-2px] text-[var(--fg-2)] opacity-40" aria-hidden="true">{item.title.slice(0, 1)}</div>
+          <Pattern tab={item.tab} kind={item.kind} title={item.title} className="aspect-[2/1] w-full" />
         )}
         <div className="flex flex-col gap-xs p-md">
           <Status item={item} />

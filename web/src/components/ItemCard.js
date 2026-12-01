@@ -1,4 +1,5 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { Pattern } from './Pattern';
 import { CropImage } from './CropImage';
 import { shortDate, when } from '../lib/when';
 // "Petaluma, CA" from a full address.
@@ -12,7 +13,7 @@ export function ItemCard({ item, onOpen }) {
     const shared = item.shares?.find((s) => !s.mine);
     const mineIn = !shared ? item.shares?.find((s) => s.mine) : undefined;
     const place = shortPlace(item);
-    return (_jsx("article", { className: `flex flex-col overflow-hidden rounded-sm bg-[var(--panel)] shadow-inset-subtle transition-opacity duration-200 ${item.status === 'done' ? 'opacity-60' : ''}`, children: _jsxs("button", { onClick: onOpen, className: "text-left", "aria-label": `Open ${item.title}`, children: [item.image_url ? (_jsx(CropImage, { src: item.image_url, className: "w-full" })) : (_jsx("div", { className: "flex aspect-[2/1] w-full items-end bg-[var(--panel)] p-md text-[48px] leading-none font-black tracking-[-2px] text-[var(--fg-2)] opacity-40", "aria-hidden": "true", children: item.title.slice(0, 1) })), _jsxs("div", { className: "flex flex-col gap-xs p-md", children: [_jsx(Status, { item: item }), _jsx("h3", { className: `text-lg leading-6 font-medium ${item.status === 'done' ? 'line-through decoration-1' : ''}`, children: item.title }), place && _jsx("p", { className: "text-sm text-[var(--fg-2)]", children: place }), shared && _jsxs("p", { className: "text-sm text-[var(--fg-2)]", children: ["Shared by ", shared.by, " in ", shared.group] }), mineIn && _jsxs("p", { className: "text-sm text-[var(--fg-2)]", children: ["Shared with ", mineIn.group] })] })] }) }));
+    return (_jsx("article", { className: `flex flex-col overflow-hidden rounded-sm bg-[var(--panel)] shadow-inset-subtle transition-opacity duration-200 ${item.status === 'done' ? 'opacity-60' : ''}`, children: _jsxs("button", { onClick: onOpen, className: "text-left", "aria-label": `Open ${item.title}`, children: [item.image_url ? (_jsx(CropImage, { src: item.image_url, className: "w-full" })) : (_jsx(Pattern, { tab: item.tab, kind: item.kind, title: item.title, className: "aspect-[2/1] w-full" })), _jsxs("div", { className: "flex flex-col gap-xs p-md", children: [_jsx(Status, { item: item }), _jsx("h3", { className: `text-lg leading-6 font-medium ${item.status === 'done' ? 'line-through decoration-1' : ''}`, children: item.title }), place && _jsx("p", { className: "text-sm text-[var(--fg-2)]", children: place }), shared && _jsxs("p", { className: "text-sm text-[var(--fg-2)]", children: ["Shared by ", shared.by, " in ", shared.group] }), mineIn && _jsxs("p", { className: "text-sm text-[var(--fg-2)]", children: ["Shared with ", mineIn.group] })] })] }) }));
 }
 // Only where it matters: Done, an event's date, or when a deal ends.
 export function Status({ item }) {

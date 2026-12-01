@@ -5,7 +5,7 @@ export const TABS = [
     { id: 'places', label: 'Places', one: 'place to visit', many: 'places to visit' },
     { id: 'events', label: 'Events', one: 'event to attend', many: 'events to attend' },
     { id: 'film', label: 'Film & TV', one: 'movie or show to watch', many: 'movies and shows to watch' },
-    { id: 'music', label: 'Music', one: 'thing to listen to', many: 'music to listen to' },
+    { id: 'music', label: 'Music', one: 'thing to listen to', many: 'things to listen to' },
     { id: 'books', label: 'Books', one: 'book to read', many: 'books to read' },
     { id: 'travel', label: 'Travel', one: 'trip to take', many: 'trips to take' },
     { id: 'experiences', label: 'Experiences', one: 'experience to try', many: 'experiences to try' },

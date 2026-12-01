@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, groups as groupsApi, type Group, type Item, type Sighting } from '../lib/api';
 import { Status } from './ItemCard';
 import { CropImage } from './CropImage';
 import { KINDS } from '../lib/kinds';
-import { MediaLinks } from './MediaLinks';
+import { Pattern } from './Pattern';
+import { loadServices, mediaLinks } from '../lib/services';
 
 // A phone-first sheet: picture, the essentials, one main action, then links, sharing, where it was seen and details.
 // Full screen on phones, a centred card from tablet up.
@@ -11,6 +12,7 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
   const [data, setData] = useState<{ item: Item; sightings: Sighting[] } | null>(null);
   const [error, setError] = useState('');
   const [tagDraft, setTagDraft] = useState('');
+  const [addingTag, setAddingTag] = useState(false);
   const [groups, setGroups] = useState<Group[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -25,7 +27,12 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
   const item = data?.item;
   const sightings = data?.sightings ?? [];
   const hero = item?.image_url ?? sightings.find((s) => s.image_url)?.image_url ?? null;
-  const links = item ? Object.entries({ ...(item.url ? { open: item.url } : {}), ...item.links }) : [];
+  // Every way out of Q in one place: the thing's own links, then where to watch, listen or read it.
+  const media = useMemo(() => (item ? mediaLinks(item, loadServices()) : null), [item]);
+  const links = item ? [
+    ...Object.entries({ ...(item.url ? { open: item.url } : {}), ...item.links }).map(([k, href]) => ({ label: linkLabel(k), href })),
+    ...(media?.links ?? []),
+  ] : [];
   const byline = item ? [item.creator, item.year, item.price_text].filter(Boolean).join(' · ') : '';
   const notes = item?.shares?.filter((s) => !s.mine && s.note) ?? [];
   const sharedBy = item?.shares?.filter((s) => !s.mine) ?? [];
@@ -43,7 +50,8 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
 
       {hero
         ? <div className="flex aspect-[4/3] items-center overflow-hidden bg-[var(--panel)]"><CropImage src={hero} alt="" className="w-full" /></div>
-        : <div className="h-[64px]" />}
+        : item ? <Pattern tab={item.tab} kind={item.kind} title={item.title} className="aspect-[4/3] w-full" />
+        : <div className="aspect-[4/3] bg-[var(--panel)]" />}
 
       <div className="flex flex-col gap-xl px-lg pt-lg pb-[calc(30px+env(safe-area-inset-bottom))]">
         {error && <p role="alert" className="rounded-sm bg-[var(--panel)] p-md text-sm">{error}</p>}
@@ -84,35 +92,34 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
               </blockquote>
             ))}
 
-            <MediaLinks item={item} />
             {links.length > 0 && (
               <Section title="Links">
-                <ul className="no-scrollbar -mx-lg flex gap-sm overflow-x-auto px-lg">
-                  {links.map(([k, v]) => (
-                    <li key={k} className="shrink-0">
-                      <a href={v} target="_blank" rel="noreferrer" className={pill}>{linkLabel(k)} <span aria-hidden="true">↗</span></a>
-                    </li>
+                <ul className="flex flex-wrap gap-sm">
+                  {links.map((l) => (
+                    <li key={l.label + l.href}><a href={l.href} target="_blank" rel="noreferrer" className={pill}>{l.label}</a></li>
                   ))}
                 </ul>
               </Section>
             )}
 
+            {/* One chip per group you're in; tap any number of them. Each one is its own share, so a thing can sit in several groups. */}
             {groups.length > 0 && (
               <Section title="Share with">
-                <ul className="flex flex-col">
+                <ul className="flex flex-wrap gap-sm">
                   {groups.map((g) => {
                     const on = !!item.shares?.some((s) => s.group_id === g.id && s.mine);
                     return (
                       <li key={g.id}>
-                        <button role="switch" aria-checked={on} onClick={() => act(() => on ? api.unshare(item.id, g.id) : api.share(item.id, g.id))}
-                          className={row}>
-                          <span>{g.name}</span>
-                          <Toggle on={on} />
+                        <button aria-pressed={on} onClick={() => act(() => on ? api.unshare(item.id, g.id) : api.share(item.id, g.id))}
+                          className={on ? `${pill} bg-[var(--label)] font-medium text-[var(--ground)] ring-[var(--label)] hover:bg-[var(--label)]` : pill}>
+                          {on && <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+                          {g.name}
                         </button>
                       </li>
                     );
                   })}
                 </ul>
+                <p className="text-sm text-[var(--fg-2)]">{shareLine(groups, item)}</p>
               </Section>
             )}
 
@@ -137,37 +144,43 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
               </Section>
             )}
 
-            <Section title="Details">
-              <div className="flex flex-col">
-                <label className={row}>
-                  <span>Type</span>
-                  <span className="flex items-center gap-xs text-[var(--fg-2)]">
-                    <select value={item.kind} onChange={(e) => act(() => api.setKind(item.id, e.target.value))}
-                      className="appearance-none bg-transparent text-right outline-none">
-                      {KINDS.map((k) => <option key={k.id} value={k.id}>{k.label} · {k.tab}</option>)}
-                    </select>
-                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
-                  </span>
-                </label>
-                <div className="flex flex-col gap-sm border-b border-[var(--panel)] py-md">
-                  <span>Tags</span>
-                  <ul className="flex flex-wrap gap-xs">
-                    {item.tags.map((t) => (
-                      <li key={t}>
-                        <button onClick={() => act(() => api.setTags(item.id, item.tags.filter((x) => x !== t)))} aria-label={`Remove tag ${t}`}
-                          className="flex h-8 items-center gap-xs rounded-full bg-[var(--panel)] pr-sm pl-md text-sm">
-                          {t}<span aria-hidden="true" className="text-[var(--fg-2)]">×</span>
-                        </button>
-                      </li>
-                    ))}
+            <Section title="Type">
+              <label className="relative flex h-12 items-center rounded-md bg-[var(--panel)] px-md shadow-inset-subtle">
+                <span className="sr-only">Type</span>
+                <select value={item.kind} onChange={(e) => act(() => api.setKind(item.id, e.target.value))}
+                  className="h-full w-full appearance-none bg-transparent pr-xl outline-none">
+                  {KINDS.map((k) => <option key={k.id} value={k.id}>{k.label} · {k.tab}</option>)}
+                </select>
+                <svg width="14" height="14" viewBox="0 0 12 12" fill="none" aria-hidden="true" className="pointer-events-none absolute right-md text-[var(--fg-2)]"><path d="M3 4.5l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+              </label>
+            </Section>
+
+            <Section title="Tags">
+              <div className="flex items-start gap-sm">
+                <ul className="flex min-h-10 flex-1 flex-wrap items-center gap-xs">
+                  {item.tags.length === 0 && !addingTag && <li className="text-sm text-[var(--fg-2)]">No tags yet</li>}
+                  {item.tags.map((t) => (
+                    <li key={t}>
+                      <button onClick={() => act(() => api.setTags(item.id, item.tags.filter((x) => x !== t)))} aria-label={`Remove tag ${t}`}
+                        className="flex h-8 items-center gap-xs rounded-full bg-[var(--panel)] pr-sm pl-md text-sm">
+                        {t}<span aria-hidden="true" className="text-[var(--fg-2)]">×</span>
+                      </button>
+                    </li>
+                  ))}
+                  {addingTag && (
                     <li>
-                      <form onSubmit={(e) => { e.preventDefault(); if (tagDraft.trim()) act(() => api.setTags(item.id, [...item.tags, tagDraft])).then(() => setTagDraft('')); }}>
-                        <input value={tagDraft} onChange={(e) => setTagDraft(e.target.value)} placeholder="+ Add tag" aria-label="Add a tag"
-                          className="h-8 w-[120px] rounded-full bg-transparent px-md text-sm ring-1 ring-[var(--fg-2)] outline-none placeholder:text-[var(--fg-2)] focus:w-[180px]" />
+                      <form onSubmit={(e) => { e.preventDefault(); if (tagDraft.trim()) act(() => api.setTags(item.id, [...item.tags, tagDraft])).then(() => { setTagDraft(''); setAddingTag(false); }); }}>
+                        <input autoFocus value={tagDraft} onChange={(e) => setTagDraft(e.target.value)} onBlur={() => { if (!tagDraft.trim()) setAddingTag(false); }}
+                          placeholder="New tag" aria-label="New tag" enterKeyHint="done"
+                          className="h-8 w-[140px] rounded-full bg-transparent px-md text-sm ring-1 ring-[var(--label)] outline-none placeholder:text-[var(--fg-2)]" />
                       </form>
                     </li>
-                  </ul>
-                </div>
+                  )}
+                </ul>
+                <button onClick={() => setAddingTag(true)} aria-label="Add a tag"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-1 ring-[var(--fg-2)] transition-colors duration-200 hover:bg-[var(--panel)]">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+                </button>
               </div>
             </Section>
 
@@ -196,7 +209,13 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
 const primary = 'h-12 rounded-full bg-[var(--fg)] px-lg font-medium text-[var(--ground)] transition-opacity duration-200 hover:opacity-90';
 const secondary = 'h-12 rounded-full px-lg font-medium ring-1 ring-[var(--fg-2)] transition-colors duration-200 hover:bg-[var(--panel)]';
 const pill = 'flex h-10 items-center gap-xs rounded-full px-lg text-sm ring-1 ring-[var(--label)] transition-colors duration-200 hover:bg-[var(--panel)]';
-const row = 'flex min-h-12 w-full items-center justify-between gap-md border-b border-[var(--panel)] py-sm text-left';
+
+// "Shared with Family and Climbing crew" / "Only in your Q".
+function shareLine(groups: Group[], item: Item): string {
+  const names = groups.filter((g) => item.shares?.some((s) => s.group_id === g.id && s.mine)).map((g) => g.name);
+  if (names.length === 0) return 'Only in your Q. Tap a group to share it.';
+  return `Shared with ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`}`;
+}
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -204,14 +223,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       <h3 className="text-xs tracking-[0.1em] uppercase text-[var(--label)]">{title}</h3>
       {children}
     </section>
-  );
-}
-
-function Toggle({ on }: { on: boolean }) {
-  return (
-    <span aria-hidden="true" className={`relative h-7 w-12 shrink-0 rounded-full transition-colors duration-200 ${on ? 'bg-[var(--label)]' : 'bg-[var(--panel)] ring-1 ring-[var(--fg-2)]'}`}>
-      <span className={`absolute top-1 h-5 w-5 rounded-full transition-all duration-200 ${on ? 'left-6 bg-[var(--ground)]' : 'left-1 bg-[var(--fg-2)]'}`} />
-    </span>
   );
 }
 
