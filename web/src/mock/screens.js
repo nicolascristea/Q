@@ -1,6 +1,7 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
 import { ItemCard } from '../components/ItemCard';
-import { Onboarding } from '../components/Onboarding';
+import { BacklogStep, Onboarding } from '../components/Onboarding';
+import { bigGhost, note as noteCls } from '../components/ui';
 import { Logo, QMark } from '../components/Logo';
 import { group, heading, row, rowAction, rule, tick, pillField, pillInput, GoButton } from '../components/ui';
 import { Toast } from '../components/edge/Toast';
@@ -17,6 +18,16 @@ const ramen = item('r', 'Marufuku Ramen', 'places', { address: '1581 Webster St,
 // A Q in a line of text, the way the app writes the names of Qs.
 const Qm = () => _jsx(QMark, { weight: "regular" });
 export const SCREENS = [
+    {
+        id: 'backlog-today', page: 'account', title: 'Bring your backlog, today',
+        scenario: 'Sign-up step 2 as it is on main: small Q on the left, 2 of 2 on the right.',
+        render: () => _jsx(Page, { page: "account", list: false, children: _jsx(BacklogStep, { onDone: noop }) }),
+    },
+    {
+        id: 'backlog-centred', page: 'account', title: 'Bring your backlog, Q centred',
+        scenario: 'Sign-up step 2 with the Q centred like the Welcome step, and the step count under it.',
+        render: () => _jsx(BacklogCentred, {}),
+    },
     {
         id: 'onboarding', page: 'account', title: 'Welcome (the real first-run screen)',
         scenario: 'The live Onboarding component, now with the Q centred over the welcome like the sign-in and invite screens.',
@@ -126,6 +137,10 @@ function OwnerLeave({ open }) {
                     { label: 'Delete Family Q for everyone' },
                     { label: 'Cancel', kind: 'quiet' },
                 ], children: [_jsx("p", { children: "You own it, so someone needs to look after it. The new owner can invite and remove people." }), _jsxs("div", { className: "relative", children: [_jsxs("button", { "aria-expanded": open, "aria-haspopup": "listbox", className: `flex h-14 w-full items-center justify-between px-lg text-[var(--fg)] ${open ? `${menu} rounded-t-[28px]` : 'rounded-full bg-[var(--panel)] shadow-inset-subtle'}`, children: [_jsx("span", { className: "text-[var(--fg-2)]", children: "New owner" }), _jsxs("span", { className: "flex items-center gap-sm text-lg font-medium", children: ["Teo ", caret] })] }), open && (_jsx("div", { role: "listbox", "aria-label": "New owner", className: `absolute inset-x-0 top-full z-10 flex flex-col rounded-b-[28px] p-sm shadow-[0_18px_30px_-8px_rgba(0,0,0,.45)] ${menu}`, children: members.map(([n, c], i) => (_jsxs("button", { role: "option", "aria-selected": i === 0, className: "flex h-12 items-center justify-between rounded-[16px] px-md text-left text-[var(--fg)]", children: [_jsx("span", { className: "flex flex-col", children: _jsx("span", { className: "text-base", children: n }) }), _jsxs("span", { className: "flex items-center gap-md text-sm text-[var(--fg-2)]", children: [c, i === 0 && tick] })] }, n))) }))] }), _jsx("p", { children: "The 7 things you added there leave it when you go. Everyone else\u2019s stay." })] })] }));
+}
+// Proposal: step 2 of sign-up with the same centred Q as the Welcome step.
+function BacklogCentred() {
+    return (_jsx(Page, { page: "account", list: false, children: _jsxs("main", { className: "mx-auto flex min-h-[760px] max-w-[440px] flex-col justify-center gap-xl px-xs", children: [_jsxs("div", { className: "flex flex-col items-center gap-lg text-center", children: [_jsx(Logo, { size: 72 }), _jsxs("div", { className: "flex flex-col gap-xs", children: [_jsx("span", { className: "text-sm tracking-[0.12em] uppercase text-[var(--label)]", children: "Step 2 of 2" }), _jsx("h1", { className: "text-[38px] leading-tight font-light tracking-[-1px]", children: "Bring your backlog" }), _jsxs("p", { className: "text-[var(--fg-2)]", children: ["All those screenshots of places, shows, books and things to buy. Pick up to 500 and ", _jsx(Qm, {}), " files what it finds."] })] })] }), _jsxs("div", { className: "flex flex-col gap-sm", children: [_jsxs("button", { className: "flex items-center gap-md rounded-[28px] bg-[var(--panel)] p-md text-left", children: [_jsx("span", { className: "flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--fg)] text-[var(--ground)]", children: _jsxs("svg", { width: "26", height: "26", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [_jsx("rect", { x: "3", y: "4", width: "18", height: "16", rx: "3" }), _jsx("circle", { cx: "9", cy: "10", r: "1.8" }), _jsx("path", { d: "M21 16l-5-5-9 9" })] }) }), _jsxs("span", { className: "flex flex-col", children: [_jsx("span", { className: "text-lg font-medium", children: "Choose screenshots" }), _jsx("span", { className: "text-sm text-[var(--fg-2)]", children: "Up to 500 now. 30 a day after that." })] })] }), _jsx("p", { className: noteCls, children: "In Photos, open Screenshots, tap Select, then drag across rows to pick lots at once. Screenshots with nothing to file, like texts or receipts, are deleted once they're read." })] }), _jsxs("div", { className: "flex flex-col gap-sm", children: [_jsx("button", { className: bigGhost, children: "Skip for now" }), _jsx("p", { className: "text-center text-sm text-[var(--fg-2)]", children: "You can do this later from Add." })] })] }) }));
 }
 // The Add sheet, drawn still, with a message and a Recently added list.
 function AddSheetMock({ link = '', msg, recent = [] }) {

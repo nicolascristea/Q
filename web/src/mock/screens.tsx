@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ItemCard } from '../components/ItemCard';
-import { Onboarding } from '../components/Onboarding';
+import { BacklogStep, Onboarding } from '../components/Onboarding';
+import { bigGhost, note as noteCls } from '../components/ui';
 import { Logo, QMark } from '../components/Logo';
 import { group, heading, row, rowAction, rule, tick, pillField, pillInput, GoButton } from '../components/ui';
 import { Toast } from '../components/edge/Toast';
@@ -23,6 +24,16 @@ const Qm = () => <QMark weight="regular" />;
 export type Screen = { id: string; title: string; scenario: string; page: string; render: () => ReactNode };
 
 export const SCREENS: Screen[] = [
+  {
+    id: 'backlog-today', page: 'account', title: 'Bring your backlog, today',
+    scenario: 'Sign-up step 2 as it is on main: small Q on the left, 2 of 2 on the right.',
+    render: () => <Page page="account" list={false}><BacklogStep onDone={noop} /></Page>,
+  },
+  {
+    id: 'backlog-centred', page: 'account', title: 'Bring your backlog, Q centred',
+    scenario: 'Sign-up step 2 with the Q centred like the Welcome step, and the step count under it.',
+    render: () => <BacklogCentred />,
+  },
   {
     id: 'onboarding', page: 'account', title: 'Welcome (the real first-run screen)',
     scenario: 'The live Onboarding component, now with the Q centred over the welcome like the sign-in and invite screens.',
@@ -322,6 +333,40 @@ function OwnerLeave({ open }: { open: boolean }) {
         </div>
         <p>The 7 things you added there leave it when you go. Everyone else’s stay.</p>
       </ConfirmSheet>
+    </Page>
+  );
+}
+
+// Proposal: step 2 of sign-up with the same centred Q as the Welcome step.
+function BacklogCentred() {
+  return (
+    <Page page="account" list={false}>
+      <main className="mx-auto flex min-h-[760px] max-w-[440px] flex-col justify-center gap-xl px-xs">
+        <div className="flex flex-col items-center gap-lg text-center">
+          <Logo size={72} />
+          <div className="flex flex-col gap-xs">
+            <span className="text-sm tracking-[0.12em] uppercase text-[var(--label)]">Step 2 of 2</span>
+            <h1 className="text-[38px] leading-tight font-light tracking-[-1px]">Bring your backlog</h1>
+            <p className="text-[var(--fg-2)]">All those screenshots of places, shows, books and things to buy. Pick up to 500 and <Qm /> files what it finds.</p>
+          </div>
+        </div>
+        <div className="flex flex-col gap-sm">
+          <button className="flex items-center gap-md rounded-[28px] bg-[var(--panel)] p-md text-left">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--fg)] text-[var(--ground)]">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="1.8" /><path d="M21 16l-5-5-9 9" /></svg>
+            </span>
+            <span className="flex flex-col">
+              <span className="text-lg font-medium">Choose screenshots</span>
+              <span className="text-sm text-[var(--fg-2)]">Up to 500 now. 30 a day after that.</span>
+            </span>
+          </button>
+          <p className={noteCls}>In Photos, open Screenshots, tap Select, then drag across rows to pick lots at once. Screenshots with nothing to file, like texts or receipts, are deleted once they're read.</p>
+        </div>
+        <div className="flex flex-col gap-sm">
+          <button className={bigGhost}>Skip for now</button>
+          <p className="text-center text-sm text-[var(--fg-2)]">You can do this later from Add.</p>
+        </div>
+      </main>
     </Page>
   );
 }

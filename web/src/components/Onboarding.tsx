@@ -74,7 +74,7 @@ function ProfileStep({ initial, onDone }: { initial: { first: string; last: stri
 }
 
 // Step 2: pick up to 500 old screenshots. Sending starts straight away and a toast follows it from the list.
-function BacklogStep({ onDone }: { onDone: () => void }) {
+export function BacklogStep({ onDone }: { onDone: () => void }) {
   const picker = useRef<HTMLInputElement>(null);
   function picked(files: FileList | null) {
     const list = [...(files ?? [])].slice(0, BACKLOG_MAX);
