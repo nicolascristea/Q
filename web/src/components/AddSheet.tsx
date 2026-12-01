@@ -124,13 +124,14 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
             </div>
           )}
 
-          {noting
+          {/* A note only makes sense once there's something to attach it to: a typed link or picked screenshots. */}
+          {(link.trim() !== '' || files.length > 0) && (noting
             ? <input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Dea says the ramen is worth the queue" aria-label="Note"
                 className={`h-14 rounded-full px-lg outline-none placeholder:text-[var(--ground)] placeholder:opacity-55 ${soft}`} />
             : <button onClick={() => setNoting(true)} className="flex items-center gap-sm self-start text-base font-medium opacity-80">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
                 Add a note
-              </button>}
+              </button>)}
           </fieldset>
           {msg && (
             <p role={msg.ok ? 'status' : 'alert'} className={`flex items-start gap-sm rounded-[20px] px-lg py-md ${msg.ok ? 'bg-[var(--ground)] text-[var(--fg)]' : soft}`}>
