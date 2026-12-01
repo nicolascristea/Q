@@ -13,7 +13,8 @@ def post(field):
     if field=='text':
         item={'WFItemType':0,'WFKey':tok('text'),'WFValue':tok(OBJ,{'{0, 1}':INPUT})}
     else:
-        item={'WFItemType':5,'WFKey':tok('file'),'WFValue':att(INPUT)}
+        # A file value must be wrapped as a token-attachment parameter state, or Shortcuts asserts on import.
+        item={'WFItemType':5,'WFKey':tok('file'),'WFValue':{'Value':att(INPUT),'WFSerializationType':'WFTokenAttachmentParameterState'}}
     return {'WFWorkflowActionIdentifier':'is.workflow.actions.downloadurl','WFWorkflowActionParameters':{
         'UUID':U(),'WFURL':API,'WFHTTPMethod':'POST','ShowHeaders':True,'WFHTTPHeaders':headers,
         'WFHTTPBodyType':'Form','WFFormValues':{'Value':{'WFDictionaryFieldValueItems':[item]},'WFSerializationType':'WFDictionaryFieldValue'}}}
