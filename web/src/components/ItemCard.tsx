@@ -2,13 +2,6 @@ import type { Item } from '../lib/api';
 import { CropImage } from './CropImage';
 import { shortDate, when } from '../lib/when';
 
-export function meta(item: Item): string {
-  const parts = [item.creator, item.year, item.price_text, item.address?.split(',').slice(-2).join(',').trim()];
-  // Events show their date as a badge instead; deals keep "ends".
-  if (item.expires_at && item.kind !== 'event') parts.push(`ends ${shortDate(item.expires_at)}`);
-  return parts.filter(Boolean).join(' · ');
-}
-
 // "Petaluma, CA" from a full address.
 export function shortPlace(item: Item): string | null {
   return item.address?.split(',').slice(-2).join(',').trim() || null;
@@ -42,7 +35,7 @@ export function ItemCard({ item, onOpen }: { item: Item; onOpen: () => void }) {
 }
 
 // Only where it matters: Done, an event's date, or when a deal ends.
-function Status({ item }: { item: Item }) {
+export function Status({ item }: { item: Item }) {
   if (item.status === 'done') return <span className="self-start rounded-sm px-sm py-[2px] text-xs font-medium ring-1 ring-[var(--fg-2)] text-[var(--fg-2)]">Done</span>;
   if (item.kind === 'event') return <WhenBadge item={item} />;
   if (item.expires_at) return <span className="self-start rounded-sm px-sm py-[2px] text-xs font-medium ring-1 ring-[var(--fg-2)] text-[var(--fg-2)]">Ends {shortDate(item.expires_at)}</span>;

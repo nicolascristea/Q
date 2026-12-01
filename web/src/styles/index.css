@@ -85,3 +85,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 :focus-visible { outline: 2px solid var(--label); outline-offset: 2px; }
+
+/* Item detail: a full-screen sheet that slides up on phones, a centred card on larger screens. */
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.sheet[open] { animation: sheet-up 220ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none; } }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

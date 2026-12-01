@@ -8,12 +8,12 @@ export function MediaLinks({ item }: { item: Item }) {
   if (!section || section.links.length === 0) return null;
   return (
     <section aria-label={section.title} className="flex flex-col gap-sm">
-      <h3 className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">{section.title}</h3>
+      <h3 className="text-xs tracking-[0.1em] uppercase text-[var(--label)]">{section.title}</h3>
       <ul className="flex flex-wrap gap-sm">
         {section.links.map((l) => (
           <li key={l.label}>
             <a href={l.href} target="_blank" rel="noreferrer"
-              className="flex h-9 items-center rounded-sm px-md text-sm ring-1 ring-[var(--label)] transition-colors duration-200 hover:bg-[var(--panel)]">{l.label}</a>
+              className="flex h-10 items-center rounded-full px-lg text-sm ring-1 ring-[var(--label)] transition-colors duration-200 hover:bg-[var(--panel)]">{l.label}</a>
           </li>
         ))}
       </ul>
