@@ -132,3 +132,8 @@ body {
 /* Search: the blob stretches out into the full-width bar. */
 @keyframes search-grow { from { max-width: 200px; } to { max-width: 560px; } }
 .search-grow { animation: search-grow 360ms cubic-bezier(.3,.7,.2,1) both; }
+
+/* Toast (useToast): rises in, then fades out before it's removed. */
+@keyframes toast { 0% { opacity: 0; transform: translateY(12px); } 10%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.toast { animation: toast 2600ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

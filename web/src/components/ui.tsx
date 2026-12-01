@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pattern } from './Pattern';
 
 // Shared pieces of the Q look: grouped rounded rows, pills, checks, skeletons and the empty/error message.
@@ -66,4 +66,21 @@ export function Message({ tab = 'content', seed, title, children, action, role }
       {action && <div className="pt-xs">{action}</div>}
     </div>
   );
+}
+
+// A short message that floats above the bottom bar for a couple of seconds, e.g. "Key copied".
+// Inverted page colours (--fg on --ground), so it passes the same contrast as the page text.
+export function useToast(): [ReactNode, (text: string) => void] {
+  const [t, setT] = useState<{ text: string; id: number } | null>(null);
+  useEffect(() => {
+    if (!t) return;
+    const h = setTimeout(() => setT(null), 2600);
+    return () => clearTimeout(h);
+  }, [t]);
+  const node = (
+    <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(max(env(safe-area-inset-bottom),20px)+110px)] z-40 flex justify-center px-lg">
+      {t && <p key={t.id} className="toast rounded-full bg-[var(--fg)] px-lg py-sm text-center font-medium text-[var(--ground)] shadow-[0_6px_24px_rgba(0,0,0,0.3)]">{t.text}</p>}
+    </div>
+  );
+  return [node, (text) => setT({ text, id: Date.now() })];
 }
