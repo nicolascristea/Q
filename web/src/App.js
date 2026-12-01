@@ -11,6 +11,7 @@ import { EventCalendar } from './components/EventCalendar';
 import { locateMissing } from './lib/geocode';
 import { BottomNav } from './components/BottomNav';
 import { AddSheet } from './components/AddSheet';
+import { BacklogToast } from './components/BacklogToast';
 import { Avatar, HelpButton, GroupsButton, initials } from './components/TopBarIcons';
 import { countOf, sentence, TABS } from './lib/tabs';
 import { SignIn } from './components/SignIn';
@@ -210,5 +211,5 @@ export default function App() {
                                 : view.tab === 'events' && eventView === 'calendar' ? _jsx(EventCalendar, { items: items, onOpen: setOpen })
                                     : grid(items))] }), listing && _jsx(BottomNav, { searching: searching, query: query, onQuery: setQuery, onSearchOpen: () => setSearching(true), onSearch: () => { if (query.trim())
                         setView({ kind: 'search', q: query.trim() }); }, onClose: () => { setSearching(false); setQuery(''); if (view.kind === 'search')
-                        setView({ kind: 'tab', tab: 'places' }); }, onAdd: (at) => { setSearching(false); setAdding(at); } }), adding && _jsx(AddSheet, { origin: adding, fromShare: fromShare, onClose: () => setAdding(null) }), open && _jsx(ItemDetail, { id: open, onClose: () => setOpen(null), onChanged: () => { load(); setVersion((v) => v + 1); } })] }) }));
+                        setView({ kind: 'tab', tab: 'places' }); }, onAdd: (at) => { setSearching(false); setAdding(at); } }), !adding && _jsx(BacklogToast, { onFinished: load }), adding && _jsx(AddSheet, { origin: adding, fromShare: fromShare, onClose: () => setAdding(null) }), open && _jsx(ItemDetail, { id: open, onClose: () => setOpen(null), onChanged: () => { load(); setVersion((v) => v + 1); } })] }) }));
 }

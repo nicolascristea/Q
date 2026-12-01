@@ -78,6 +78,10 @@ export type Capture = {
   items: number; image_url: string | null;
 };
 export type IngestResult = { status: 'queued' | 'already_caught' | 'over_cap' | 'rejected'; capture_id?: string; error?: string };
+export type Backlog = {
+  sent: number; waiting: number; found: number; ignored: number; failed: number; things: number;
+  last_sent_at: string | null; left: number | null; limit: number;
+};
 export type Token = { id: string; name: string; scope: 'read' | 'read_write'; created_at: string; last_used_at: string | null };
 
 export const API_BASE = BASE;
@@ -92,6 +96,8 @@ export const inputs = {
     return body as { results: IngestResult[]; queued: number; remaining_today: number | null };
   },
   recent: () => call<{ captures: Capture[]; remaining_today: number | null }>('/captures'),
+  // How far along this person's backlog is. `left` is null for the owner, who has no limit.
+  backlog: () => call<Backlog>('/captures/backlog'),
   tokens: () => call<{ tokens: Token[] }>('/tokens'),
   newToken: (name: string) => call<Token & { token: string }>('/tokens', { method: 'POST', body: JSON.stringify({ name, scope: 'read_write' }) }),
   revokeToken: (id: string) => call(`/tokens/${id}/revoke`, { method: 'POST' }),

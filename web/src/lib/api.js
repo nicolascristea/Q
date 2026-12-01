@@ -55,6 +55,8 @@ export const inputs = {
         return body;
     },
     recent: () => call('/captures'),
+    // How far along this person's backlog is. `left` is null for the owner, who has no limit.
+    backlog: () => call('/captures/backlog'),
     tokens: () => call('/tokens'),
     newToken: (name) => call('/tokens', { method: 'POST', body: JSON.stringify({ name, scope: 'read_write' }) }),
     revokeToken: (id) => call(`/tokens/${id}/revoke`, { method: 'POST' }),

@@ -11,6 +11,7 @@ import { EventCalendar } from './components/EventCalendar';
 import { locateMissing } from './lib/geocode';
 import { BottomNav } from './components/BottomNav';
 import { AddSheet } from './components/AddSheet';
+import { BacklogToast } from './components/BacklogToast';
 import { Avatar, HelpButton, GroupsButton, initials } from './components/TopBarIcons';
 import { countOf, sentence, TABS, type TabId } from './lib/tabs';
 import { SignIn } from './components/SignIn';
@@ -331,6 +332,7 @@ export default function App() {
         onSearch={() => { if (query.trim()) setView({ kind: 'search', q: query.trim() }); }}
         onClose={() => { setSearching(false); setQuery(''); if (view.kind === 'search') setView({ kind: 'tab', tab: 'places' }); }}
         onAdd={(at) => { setSearching(false); setAdding(at); }} />}
+      {!adding && <BacklogToast onFinished={load} />}
       {adding && <AddSheet origin={adding} fromShare={fromShare} onClose={() => setAdding(null)} />}
       {open && <ItemDetail id={open} onClose={() => setOpen(null)} onChanged={() => { load(); setVersion((v) => v + 1); }} />}
     </div>
