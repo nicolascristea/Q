@@ -381,21 +381,24 @@ export default function App() {
                 </button>
               ))}
             </Popover>
-              {tabId === 'events' && (
-                <div role="group" aria-label="Show events as" className="flex shrink-0 rounded-sm ring-1 ring-[var(--fg-2)]">
-                  {(['list', 'calendar'] as const).map((v) => (
-                    <button key={v} onClick={() => pickEventView(v)} aria-pressed={eventView === v} aria-label={v === 'list' ? 'List' : 'Calendar'} title={v === 'list' ? 'List' : 'Calendar'}
-                      className={`flex h-8 w-8 items-center justify-center rounded-sm ${eventView === v ? 'bg-[var(--fg)] text-[var(--ground)]' : 'hover:bg-[var(--panel)]'}`}>
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                        {v === 'list'
-                          ? <><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="0.6" fill="currentColor" /><circle cx="4.5" cy="12" r="0.6" fill="currentColor" /><circle cx="4.5" cy="18" r="0.6" fill="currentColor" /></>
-                          : <><rect x="3.5" y="5" width="17" height="15.5" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>}
-                      </svg>
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
+            {/* Events: list or calendar, centered on its own line just above the content. */}
+            {tabId === 'events' && (
+              <div className="flex justify-center pt-sm">
+                  <div role="group" aria-label="Show events as" className="flex shrink-0 rounded-sm ring-1 ring-[var(--fg-2)]">
+                    {(['list', 'calendar'] as const).map((v) => (
+                      <button key={v} onClick={() => pickEventView(v)} aria-pressed={eventView === v} aria-label={v === 'list' ? 'List' : 'Calendar'} title={v === 'list' ? 'List' : 'Calendar'}
+                        className={`flex h-8 w-8 items-center justify-center rounded-sm ${eventView === v ? 'bg-[var(--fg)] text-[var(--ground)]' : 'hover:bg-[var(--panel)]'}`}>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          {v === 'list'
+                            ? <><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="0.6" fill="currentColor" /><circle cx="4.5" cy="12" r="0.6" fill="currentColor" /><circle cx="4.5" cy="18" r="0.6" fill="currentColor" /></>
+                            : <><rect x="3.5" y="5" width="17" height="15.5" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>}
+                        </svg>
+                      </button>
+                    ))}
+                  </div>
+              </div>
+            )}
           </div>
         </div>
       )}
