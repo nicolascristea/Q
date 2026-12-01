@@ -1,46 +1,100 @@
 import { QMark } from './Logo';
 import { useEffect, useState } from 'react';
-import { API_BASE, inputs, type Token } from '../lib/api';
+import { inputs, type Token } from '../lib/api';
+
+export const SHORTCUT_URL = '/send-to-q.shortcut';
 
 const label = 'text-sm tracking-[0.08em] uppercase text-[var(--label)]';
 
-// iPhone: Safari can't add a website to the share sheet, so a "Send to Q" Shortcut does it with a personal token.
+// iOS Safari (and home-screen apps) can refuse navigator.clipboard, so fall back to selecting a hidden field and copying.
+async function copyText(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through */ }
+  const el = document.createElement('textarea');
+  el.value = text;
+  el.setAttribute('readonly', '');
+  el.style.position = 'fixed';
+  el.style.opacity = '0';
+  el.style.fontSize = '16px'; // keeps iOS from zooming
+  document.body.appendChild(el);
+  el.focus();
+  el.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  el.remove();
+  return ok;
+}
+
+// Copies text that is still being fetched. Safari only allows a copy during the tap, so hand it a ClipboardItem
+// holding the pending text, which keeps the tap's permission while the key is made.
+async function copyPending(text: Promise<string>): Promise<boolean> {
+  try {
+    if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) throw new Error('no ClipboardItem');
+    await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text.then((t) => new Blob([t], { type: 'text/plain' })) })]);
+    return true;
+  } catch {
+    return copyText(await text);
+  }
+}
+
+// iPhone: Safari can't add a website to the share sheet, so a ready-made "Send to Q" Shortcut (public/send-to-q.shortcut,
+// signed on a Mac with `shortcuts sign`) posts to /captures with a personal key it asks for on install.
+// One tap makes the key, copies it and opens the shortcut, so the person only has to paste when Shortcuts asks.
+export function GetShortcut({ onMade }: { onMade?: () => void }) {
+  const [key, setKey] = useState('');
+  const [msg, setMsg] = useState('');
+
+  function get() {
+    const made = key ? Promise.resolve(key) : inputs.newToken('Send to Q').then((t) => t.token);
+    const copied = copyPending(made);
+    made.then(async (k) => {
+      setKey(k);
+      onMade?.();
+      const ok = await copied;
+      setMsg(ok ? 'Your key is copied.' : 'Copy your key with the button below.');
+      window.location.href = SHORTCUT_URL;
+    }).catch((e) => setMsg((e as Error).message));
+  }
+
+  return (
+    <div className="flex flex-col gap-sm">
+      <button onClick={get} className="flex h-10 items-center self-start rounded-sm bg-[var(--fg)] px-md font-medium text-[var(--ground)]">
+        <span>Get the Send to <QMark /> shortcut</span>
+      </button>
+      {key && (
+        <div className="flex flex-col gap-sm rounded-sm bg-[var(--panel)] p-md shadow-inset-subtle">
+          <p><strong className="font-medium">This is your key.</strong> {msg} When the shortcut asks for your key, paste it there.</p>
+          <code className="font-mono break-all select-all">{key}</code>
+          <button onClick={() => copyText(key).then((ok) => setMsg(ok ? 'Your key is copied.' : 'Press and hold the key, then tap Copy.'))}
+            className="h-10 self-start rounded-sm border border-[var(--fg)] px-md font-medium">Copy key</button>
+          <p className="text-sm text-[var(--fg-2)]">Keep it private. It's shown only this once.</p>
+        </div>
+      )}
+      {!key && msg && <p role="status" className="text-sm">{msg}</p>}
+    </div>
+  );
+}
+
 export function SendToQ() {
   const [tokens, setTokens] = useState<Token[]>([]);
-  const [fresh, setFresh] = useState('');
   const [msg, setMsg] = useState('');
   const load = () => inputs.tokens().then((r) => setTokens(r.tokens)).catch((e) => setMsg(e.message));
   useEffect(() => { load(); }, []);
-
-  async function make() {
-    try { const t = await inputs.newToken('Send to Q'); setFresh(t.token); load(); }
-    catch (e) { setMsg((e as Error).message); }
-  }
 
   return (
     <section className="flex max-w-[600px] flex-col gap-lg">
       <h2 className="text-[32px] font-light tracking-[-1px] tablet:text-[38px]">Add from your phone</h2>
       <div className="flex flex-col gap-sm">
-        <h3 className={label}>Any phone</h3>
-        <p>Open q.selflux.com and add it to your home screen (Share, then Add to Home Screen). The Add button takes screenshots and links.</p>
+        <h3 className={label}>iPhone</h3>
+        <p>Put Send to <QMark /> in your Share menu. Tap the button on your iPhone, tap Add Shortcut, and paste your key when it asks.</p>
+        <GetShortcut onMade={load} />
       </div>
       <div className="flex flex-col gap-sm">
         <h3 className={label}>Android</h3>
-        <p>Once <QMark /> is on your home screen, it shows up when you tap Share in Photos, Maps or any app.</p>
+        <p>Add <QMark /> to your home screen (in Chrome, ⋮ then Add to Home screen). Then it shows up when you tap Share.</p>
       </div>
-      <div className="flex flex-col gap-sm">
-        <h3 className={label}>iPhone share sheet</h3>
-        <p>Install the Send to <QMark /> Shortcut, then paste a personal key when it asks. Make your key here. It's shown once, so copy it straight away.</p>
-        {fresh ? (
-          <div className="flex flex-col gap-xs rounded-sm bg-[var(--panel)] p-md shadow-inset-subtle">
-            <code className="font-mono break-all select-all">{fresh}</code>
-            <button onClick={() => navigator.clipboard?.writeText(fresh).then(() => setMsg('Copied.'))}
-              className="self-start text-sm underline underline-offset-4">Copy key</button>
-          </div>
-        ) : (
-          <button onClick={make} className="h-10 self-start rounded-sm bg-[var(--fg)] px-md font-medium text-[var(--ground)]">Make a key</button>
-        )}
-        {tokens.length > 0 && (
+      {tokens.length > 0 && (
+        <div className="flex flex-col gap-sm">
+          <h3 className={label}>Your keys</h3>
           <ul className="flex flex-col gap-xs">
             {tokens.map((t) => (
               <li key={t.id} className="flex items-center justify-between text-sm">
@@ -49,18 +103,9 @@ export function SendToQ() {
               </li>
             ))}
           </ul>
-        )}
-        <details className="text-sm text-[var(--fg-2)]">
-          <summary className="cursor-pointer">Build the Shortcut yourself</summary>
-          <ol className="mt-sm flex list-decimal flex-col gap-xs pl-lg">
-            <li>New Shortcut named Send to <QMark />. In its details, turn on Show in Share Sheet and accept Images and URLs.</li>
-            <li>Add Get Type of Shortcut Input, then If Type is URL.</li>
-            <li>In the If branch: Get Contents of URL, method POST, URL <code className="break-all">{API_BASE}/captures</code>, header Authorization = Bearer and your key, body Form with a Text field named text set to Shortcut Input.</li>
-            <li>In Otherwise: the same, but a File field named file set to Shortcut Input.</li>
-            <li>End with Show Notification "Sent to <QMark />".</li>
-          </ol>
-        </details>
-      </div>
+          <p className="text-sm text-[var(--fg-2)]">Lost your phone? Turn its key off here, and its shortcut stops working.</p>
+        </div>
+      )}
       {msg && <p role="status" className="text-sm">{msg}</p>}
     </section>
   );

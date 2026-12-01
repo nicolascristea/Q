@@ -266,6 +266,8 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
     const results = [];
     for (const u of uploads) results.push(await ingest(sql, admin, caller.userId, source, u));
     const queued = results.filter((r) => r.status === 'queued').length;
+    // Outcome only, never the link or note, so a turned-down share can be diagnosed from the logs.
+    console.log(`captures: ${source} ${results.map((r) => r.status + (r.error ? ` (${r.error})` : '')).join(', ') || 'nothing sent'}`);
     return { results, queued, remaining_today: await remainingToday(sql, caller.userId) };
   }
 
@@ -603,8 +605,12 @@ async function inboundEmail(req: Request): Promise<Response> {
   if (!msg) return new Response('bad json', { status: 400 });
   const from = senderEmail(msg);
   if (!from || senderLooksForged(msg)) return new Response('ignored', { status: 200 });
+  // A member's sign-in email, or one of the extra addresses in catch.member_emails.
   const [member] = await sql`
-    select m.user_id from catch.members m join auth.users u on u.id = m.user_id where lower(u.email) = ${from}`;
+    select m.user_id from catch.members m join auth.users u on u.id = m.user_id where lower(u.email) = ${from}
+    union
+    select user_id from catch.member_emails where email = ${from}
+    limit 1`;
   if (!member) { console.log(`inbound: ignored mail from a non-member`); return new Response('ignored', { status: 200 }); }
   const results = [];
   for (const u of uploadsFromEmail(msg)) results.push((await ingest(sql, admin, member.user_id, 'email', u)).status);

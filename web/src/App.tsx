@@ -252,7 +252,7 @@ export default function App() {
       <main className="flex flex-col gap-xl">
         {view.kind === 'settings' && <><Groups /><Settings /><Services /><SendToQ /></>}
         {view.kind === 'add' && <Add fromShare={fromShare} />}
-        {view.kind === 'help' && <Help onSettings={() => setView({ kind: 'settings' })} />}
+        {view.kind === 'help' && <Help />}
         {view.kind === 'search' && (
           <>
             <h2 className="text-[32px] font-light tracking-[-1px]">{items.length} {items.length === 1 ? 'result' : 'results'} for “{view.q}”</h2>
