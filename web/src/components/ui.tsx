@@ -68,19 +68,28 @@ export function Message({ tab = 'content', seed, title, children, action, role }
   );
 }
 
-// A short message that floats above the bottom bar for a couple of seconds, e.g. "Key copied".
-// Inverted page colours (--fg on --ground), so it passes the same contrast as the page text.
-export function useToast(): [ReactNode, (text: string) => void] {
-  const [t, setT] = useState<{ text: string; id: number } | null>(null);
+// A short message that floats above the bottom bar, e.g. "Key copied". With an action (Undo) it stays 6 seconds
+// instead of 2.6 and carries one button. Inverted page colours (--fg on --ground), so it passes the same contrast as the page text.
+export type ToastAction = { label: string; run: () => void };
+export function useToast(): [ReactNode, (text: string, action?: ToastAction) => void] {
+  const [t, setT] = useState<{ text: string; id: number; action?: ToastAction } | null>(null);
+  const life = t?.action ? 6000 : 2600;
   useEffect(() => {
     if (!t) return;
-    const h = setTimeout(() => setT(null), 2600);
+    const h = setTimeout(() => setT(null), life);
     return () => clearTimeout(h);
-  }, [t]);
+  }, [t, life]);
   const node = (
     <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(max(env(safe-area-inset-bottom),20px)+110px)] z-40 flex justify-center px-lg">
-      {t && <p key={t.id} className="toast rounded-full bg-[var(--fg)] px-lg py-sm text-center font-medium text-[var(--ground)] shadow-[0_6px_24px_rgba(0,0,0,0.3)]">{t.text}</p>}
+      {t && (t.action ? (
+        <div key={t.id} style={{ animationDuration: `${life}ms` }}
+          className="toast pointer-events-auto flex w-full max-w-[440px] items-center gap-md rounded-full bg-[var(--fg)] py-[6px] pr-[6px] pl-lg text-[var(--ground)] shadow-[0_12px_28px_rgba(0,0,0,.38)]">
+          <span className="min-w-0 flex-1 truncate">{t.text}</span>
+          <button onClick={() => { setT(null); t.action!.run(); }}
+            className="h-11 shrink-0 rounded-full bg-[var(--ground)] px-lg text-sm font-medium text-[var(--fg)]">{t.action.label}</button>
+        </div>
+      ) : <p key={t.id} className="toast rounded-full bg-[var(--fg)] px-lg py-sm text-center font-medium text-[var(--ground)] shadow-[0_6px_24px_rgba(0,0,0,0.3)]">{t.text}</p>)}
     </div>
   );
-  return [node, (text) => setT({ text, id: Date.now() })];
+  return [node, (text, action) => setT({ text, action, id: Date.now() })];
 }

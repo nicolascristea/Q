@@ -26,6 +26,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token ?? ''}`, ...(init?.headers ?? {}) },
   });
   const body = await res.json().catch(() => ({}));
+  // A session that died in the background (expired, or signed out elsewhere): App swaps in "Sign in again".
+  if (res.status === 401 && token) window.dispatchEvent(new Event('q:signed-out'));
   if (!res.ok) throw new Error(body.error ?? `Q API ${res.status}`);
   return body as T;
 }
@@ -42,7 +44,7 @@ export const api = {
   setKind: (id: string, kind: string) => call<{ kind: string }>(`/items/${id}/kind`, { method: 'POST', body: JSON.stringify({ kind }) }),
   setTags: (id: string, tags: string[]) => call<{ tags: string[] }>(`/items/${id}/tags`, { method: 'POST', body: JSON.stringify({ tags }) }),
   save: (id: string) => call(`/items/${id}/save`, { method: 'POST' }),
-  share: (id: string, group_id: string) => call(`/items/${id}/share`, { method: 'POST', body: JSON.stringify({ group_id }) }),
+  share: (id: string, group_id: string, note?: string | null) => call(`/items/${id}/share`, { method: 'POST', body: JSON.stringify({ group_id, note }) }),
   unshare: (id: string, group_id: string) => call(`/items/${id}/unshare`, { method: 'POST', body: JSON.stringify({ group_id }) }),
 };
 
@@ -93,6 +95,7 @@ export const inputs = {
     const { data } = await supabase.auth.getSession();
     const res = await fetch(`${BASE}/captures`, { method: 'POST', body: form, headers: { authorization: `Bearer ${data.session?.access_token ?? ''}` } });
     const body = await res.json().catch(() => ({}));
+    if (res.status === 401 && data.session) window.dispatchEvent(new Event('q:signed-out'));
     if (!res.ok) throw new Error(body.error ?? `Q API ${res.status}`);
     return body as { results: IngestResult[]; queued: number; remaining_today: number | null };
   },

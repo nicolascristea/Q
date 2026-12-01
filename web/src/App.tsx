@@ -24,7 +24,7 @@ import { Groups } from './components/Groups';
 import { Help } from './components/Help';
 import { Logo, LogoSpinner } from './components/Logo';
 import { PullToRefresh } from './components/PullToRefresh';
-import { CardSkeletons, Message, Skeleton, ghost, solid } from './components/ui';
+import { CardSkeletons, Message, Skeleton, ghost, solid, useToast } from './components/ui';
 import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
 import { countryOf } from './lib/country';
@@ -60,6 +60,9 @@ function emptyText(tab: TabId): string {
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [view, setView] = useState<Page>(start.page);
+  const [toastNode, toast] = useToast();
+  // Set when the session died in the background: the email it belonged to, for "Sign in again".
+  const [again, setAgain] = useState<string | null>(null);
   const [data, setData] = useState<PileResponse | null>(null);
   // Which list the data belongs to, so switching tabs shows a skeleton instead of the last tab's things.
   const [loadedKey, setLoadedKey] = useState('');
@@ -169,7 +172,13 @@ export default function App() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
+    // The Q API said the session is no good: sign out here only, keep the address and the view (it's in the URL).
+    const signedOut = () => supabase.auth.getSession().then(({ data: d }) => {
+      setAgain(d.session?.user.email ?? '');
+      supabase.auth.signOut({ scope: 'local' });
+    });
+    window.addEventListener('q:signed-out', signedOut);
+    return () => { data.subscription.unsubscribe(); window.removeEventListener('q:signed-out', signedOut); };
   }, []);
 
   // The tabs get the category row, filters and the Add/Search bar; Help, Shared Qs and Account have a × instead.
@@ -219,7 +228,7 @@ export default function App() {
   useEffect(() => { document.body.dataset.page = page; }, [page]);
 
   if (session === undefined) return <main className="flex min-h-screen items-center justify-center"><LogoSpinner size={64} /></main>;
-  if (!session) return <SignIn />;
+  if (!session) return <SignIn again={again} />;
   // First run. (An older API that doesn't send onboarded_at never triggers it.)
   if (me && me.member.onboarded_at === null) {
     return <Onboarding initial={{ first: me.member.first_name ?? '', last: me.member.last_name ?? '' }} onDone={loadMe} />;
@@ -478,7 +487,8 @@ export default function App() {
         onClose={closeSearch} onAdd={openAdd} />}
       {!adding && <BacklogToast onFinished={load} />}
       {adding && <AddSheet origin={adding} fromShare={fromShare} onClose={closeAdd} />}
-      {open && <ItemDetail id={open} onClose={closeItem} onChanged={() => { load(); loadFound(); setVersion((v) => v + 1); }} />}
+      {open && <ItemDetail id={open} onClose={closeItem} onChanged={() => { load(); loadFound(); setVersion((v) => v + 1); }} onUndoable={toast} />}
+      {toastNode}
     </div>
     </PullToRefresh>
     {listing && searchQ && (
