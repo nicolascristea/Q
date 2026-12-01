@@ -58,6 +58,8 @@ export default function App() {
   // Where the + sits on screen, so the Add sheet can grow out of it. Something shared from another app opens it straight away.
   const [adding, setAdding] = useState<{ x: number; y: number } | null>(fromShare ? { x: window.innerWidth / 2, y: window.innerHeight - 58 } : null);
   const [open, setOpen] = useState<string | null>(null);
+  // Bumped when the detail sheet changes something, so Account › Activity can reload.
+  const [version, setVersion] = useState(0);
   const [homes, setHomes] = useState<Home[]>([]);
   const [me, setMe] = useState<Me | null>(null);
   const [here, setHere] = useState<Point | null>(null);
@@ -293,7 +295,7 @@ export default function App() {
         {loading && <>{view.kind === 'search' && <Skeleton className="h-10 w-2/3" />}<CardSkeletons /></>}
         {view.kind === 'groups' && <Groups />}
         {view.kind === 'profile' && <Profile name={{ first: me?.member.first_name ?? '', last: me?.member.last_name ?? '' }} email={email}
-          onSaved={loadMe} onSignOut={() => supabase.auth.signOut()} />}
+          onSaved={loadMe} onSignOut={() => supabase.auth.signOut()} onOpen={setOpen} version={version} />}
         {view.kind === 'help' && <Help />}
         {view.kind === 'search' && !loading && !error && (
           items.length === 0
@@ -330,7 +332,7 @@ export default function App() {
         onClose={() => { setSearching(false); setQuery(''); if (view.kind === 'search') setView({ kind: 'tab', tab: 'places' }); }}
         onAdd={(at) => { setSearching(false); setAdding(at); }} />}
       {adding && <AddSheet origin={adding} fromShare={fromShare} onClose={() => setAdding(null)} />}
-      {open && <ItemDetail id={open} onClose={() => setOpen(null)} onChanged={load} />}
+      {open && <ItemDetail id={open} onClose={() => setOpen(null)} onChanged={() => { load(); setVersion((v) => v + 1); }} />}
     </div>
     </PullToRefresh>
   );

@@ -4,13 +4,14 @@ import { sentence, TABS } from '../lib/tabs';
 import { geocode } from '../lib/geocode';
 import { Services } from './Services';
 import { Pattern } from './Pattern';
-import { group, heading, Message, row, rowAction, rule, Skeleton } from './ui';
+import { chevron, group, heading, Message, row, rowAction, rule, Skeleton } from './ui';
 import { Popover } from './Popover';
 
 
 // Account: Profile (name, homes, sign out), Preferences (services) and Activity (done and skipped). Sharing lives on Shared Qs.
-export function Profile({ name, email, onSaved, onSignOut }: {
+export function Profile({ name, email, onSaved, onSignOut, onOpen, version = 0 }: {
   name: { first: string; last: string }; email: string; onSaved: () => void; onSignOut: () => void;
+  onOpen: (id: string) => void; version?: number;
 }) {
   const [first, setFirst] = useState(name.first);
   const [last, setLast] = useState(name.last);
@@ -37,7 +38,7 @@ export function Profile({ name, email, onSaved, onSignOut }: {
               className={`h-11 rounded-full text-sm font-medium capitalize transition-colors duration-200 ${tab === t ? 'bg-[var(--fg)] text-[var(--ground)]' : ''}`}>{t}</button>
           ))}
         </div>
-        {tab === 'activity' && <Activity />}
+        {tab === 'activity' && <Activity onOpen={onOpen} version={version} />}
         {tab === 'profile' && <ProfileTab first={first} last={last} setFirst={setFirst} setLast={setLast} changed={changed} save={save} msg={msg} email={email} onSignOut={onSignOut} />}
         {tab === 'preferences' && <Services />}
       </section>
@@ -72,7 +73,8 @@ export function Pick<T extends string>({ label, value, options, onChange }: {
 }
 
 // Activity: the things you marked done or skipped, across every tab. Done is final; skipped can come back.
-function Activity() {
+// Tap a row to open the thing; changes made there (like Restore) come back as a new version and reload the list.
+function Activity({ onOpen, version }: { onOpen: (id: string) => void; version: number }) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [err, setErr] = useState('');
   const [type, setType] = useState<string>('all');
@@ -80,7 +82,7 @@ function Activity() {
   const load = () => Promise.all([api.activity('done'), api.activity('dismissed')])
     .then(([d, s]) => setItems([...d.items, ...s.items].sort((a, b) => (b.last_seen ?? '').localeCompare(a.last_seen ?? ''))))
     .catch((e) => setErr((e as Error).message));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   const tabs = TABS.filter((t) => items?.some((i) => i.tab === t.id));
   const shown = (items ?? []).filter((i) => (type === 'all' || i.tab === type) && (status === 'both' || i.status === status));
   return (
@@ -100,13 +102,15 @@ function Activity() {
           {shown.map((i, n) => {
             const t = TABS.find((x) => x.id === i.tab);
             return (
-              <li key={i.id} className={`flex min-h-[64px] items-center gap-md px-md py-sm ${n ? rule : ''}`}>
+              <li key={i.id} className={`flex min-h-[64px] items-center gap-md pr-lg ${n ? rule : ''}`}>
+                <button onClick={() => onOpen(i.id)} aria-label={`Open ${i.title}`} className="flex min-w-0 flex-1 items-center gap-md py-sm pl-md text-left">
                 <span data-page={i.tab} className="h-11 w-11 shrink-0 overflow-hidden rounded-[12px]">
                   {i.image_url ? <img src={i.image_url} alt="" className="h-11 w-11 object-cover" /> : <Pattern tab={i.tab} kind={i.kind} title={i.title} className="h-11 w-11 bg-[var(--ground)]" />}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col"><span className="truncate">{i.title}</span>
                   <span className="truncate text-sm text-[var(--fg-2)]">{sentence(t?.one ?? 'thing')} · {i.status === 'done' ? 'Done' : 'Skipped'}</span></span>
-                {i.status === 'dismissed' && <button onClick={() => api.setStatus(i.id, 'to_do').then(load)} className={rowAction}>Restore</button>}
+                </button>
+                {i.status === 'dismissed' ? <button onClick={() => api.setStatus(i.id, 'to_do').then(load)} className={rowAction}>Restore</button> : chevron}
               </li>
             );
           })}
@@ -185,7 +189,7 @@ function ProfileTab({ first, last, setFirst, setLast, changed, save, msg, email,
             )}
           </li>
         </ul>
-        <p className="px-lg pt-xs text-sm leading-relaxed text-[var(--fg-2)]">{note || `Places within ${me?.member.local_miles ?? 100} miles of a home show in Places. Up to ${me?.member.road_trip_miles ?? 300} miles is a road trip.`}</p>
+        <p className="px-lg pt-xs text-sm leading-relaxed text-[var(--fg-2)]">{note || `Places within ${me?.member.local_miles ?? 100} miles of a home show in Places.`}</p>
       </div>
 
       <button onClick={onSignOut} className="h-14 rounded-full font-medium ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)]">Sign out</button>
