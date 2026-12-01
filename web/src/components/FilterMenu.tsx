@@ -3,7 +3,7 @@ import { Popover } from './Popover';
 
 export type Facet = { value: string; label: string; n: number };
 
-// Every tab has one "Filter" dropdown, even an empty one, holding the tab's types (or Products' topics), multi-select: any ticked value matches.
+// Every tab has one "Filter" dropdown, even an empty one, holding the tab's types (or, in Products, Apps and Tips, their topics), multi-select: any ticked value matches.
 // Types come from the daily run and sit under the item's kind, so they read the same across every pile.
 // Tags stay on the cards and in search, but no longer have their own filter section.
 export function FilterMenu({ types, heading, picked, onChange }: {

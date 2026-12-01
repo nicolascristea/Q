@@ -64,9 +64,11 @@ export function facetLabel(t) {
 }
 // Things the daily run gave no type (or, in Products, no topic) still get a row in the filter, so they can be shown or hidden too.
 export const UNTYPED = '_other';
-// What a tab's chips filter on: topics for products, the item's type everywhere else.
+// Tabs that filter on topic (what it's about) rather than type.
+export const TOPIC_TABS = ['products', 'apps', 'tips'];
+// What a tab's chips filter on: topics for products, apps and tips, the item's type everywhere else.
 export function facets(item, tab) {
-    if (tab === 'products')
+    if (tab && TOPIC_TABS.includes(tab))
         return item.topics?.length ? item.topics : [UNTYPED];
     return item.subtype ? [item.subtype] : [UNTYPED];
 }

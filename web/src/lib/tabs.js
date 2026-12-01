@@ -8,11 +8,13 @@ export const TABS = [
     { id: 'music', label: 'Music', one: 'thing to listen to', many: 'things to listen to' },
     { id: 'books', label: 'Books', one: 'book to read', many: 'books to read' },
     { id: 'travel', label: 'Travel', one: 'trip to take', many: 'trips to take' },
+    { id: 'food', label: 'Food', one: 'recipe to make', many: 'recipes to make' },
     { id: 'design', label: 'Art & Design', one: 'piece of art or design to see', many: 'art and design to see' },
     { id: 'products', label: 'Products', one: 'product to check out', many: 'products to check out' },
     { id: 'style', label: 'Style', one: 'look to try', many: 'looks to try' },
+    { id: 'apps', label: 'Apps', one: 'app to try', many: 'apps to try' },
+    { id: 'tips', label: 'Tips', one: 'tip to try', many: 'tips to try' },
     { id: 'articles', label: 'Articles', one: 'article to read', many: 'articles to read' },
-    { id: 'content', label: 'Content', one: 'thing to check out', many: 'things to check out' },
 ];
 // "3 places to visit", "1 done book to read", "2 things". `adj` slots in after the number.
 export function countOf(n, tab, adj) {

@@ -23,7 +23,7 @@ const ORIGINS = (Deno.env.get('Q_ALLOWED_ORIGINS') ?? 'https://q.selflux.com,htt
 const PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.vercel\.app$/;
 const STATUSES = ['to_do', 'done', 'dismissed'];
 // Keep in sync with catch.entities_kind_check and web/src/lib/kinds.ts.
-const KINDS = ['film', 'tv', 'track', 'album', 'artist', 'podcast', 'book', 'place', 'deal', 'website', 'app', 'tool', 'video', 'article', 'design', 'product', 'event', 'style', 'other'];
+const KINDS = ['film', 'tv', 'game', 'track', 'album', 'artist', 'podcast', 'book', 'place', 'deal', 'website', 'app', 'tool', 'video', 'article', 'recipe', 'tip', 'design', 'product', 'event', 'style', 'other'];
 
 type Caller = { userId: string; email: string | null; canWrite: boolean };
 

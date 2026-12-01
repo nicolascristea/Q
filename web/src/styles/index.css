@@ -71,7 +71,12 @@
 [data-page="products"] { --ground: var(--color-purple); --fg-2: var(--color-light-cyan); --label: var(--color-yellow); }
 /* Style: pink ground; light gray 5.0:1, light cyan 4.6:1 (yellow is 4.1, so the label is light cyan too). */
 [data-page="style"] { --ground: var(--color-pink); --fg-2: var(--color-light-cyan); --label: var(--color-light-cyan); }
-[data-page="articles"] { --ground: var(--color-ink); --label: var(--color-blue); }
+[data-page="food"] { --ground: var(--color-qatar-plum); --fg-2: var(--color-light-cyan); --label: var(--color-rose); }
+[data-page="apps"] { --ground: var(--color-slate-teal); --fg-2: var(--color-light-cyan); --label: var(--color-light-cyan); }
+[data-page="tips"] { --ground: var(--color-ink); --label: var(--color-yellow); }
+/* Articles is the personal reading pile: a quiet ground between Film's charcoal and Tips' ink. */
+[data-page="articles"] { --ground: color-mix(in srgb, var(--color-charcoal) 70%, var(--color-ink)); --label: var(--color-blue); }
+/* Not a tab any more; search and error messages still use it as a neutral page. */
 [data-page="content"] { --ground: var(--color-charcoal); --label: var(--color-green); }
 /* Sign-in, Help, Shared Qs and Account: dark slate (slate teal deepened with ink), so they don't borrow a tab's colour.
    On #2a4245: light gray 8.6:1, cyan mist 6.2:1, yellow 6.9:1. */
