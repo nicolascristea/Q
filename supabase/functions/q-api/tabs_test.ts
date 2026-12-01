@@ -26,3 +26,4 @@ Deno.test('Kumano stops cluster, Big Sur stays apart', () => {
   ]);
   assertEquals(trips.map((t) => t.map((i) => i.id).sort().join('')).sort(), ['abc', 'd', 'e']);
 });
+Deno.test('style lands in the Style tab', () => assertEquals(placeEntity({ kind: 'style', intent: 'inspire', lat: null, lng: null }, homes).tab, 'style'));

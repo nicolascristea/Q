@@ -70,6 +70,8 @@
 [data-page="experiences"] { --ground: var(--color-qatar-plum); --label: var(--color-rose); }
 [data-page="design"] { --ground: var(--color-light-gray); --fg: var(--color-ink); --fg-2: var(--color-plum); --label: var(--color-plum); --panel: rgba(0, 0, 0, 0.05); }
 [data-page="products"] { --ground: var(--color-purple); --fg-2: var(--color-light-cyan); --label: var(--color-yellow); }
+/* Style: pink ground; light gray 5.0:1, light cyan 4.6:1 (yellow is 4.1, so the label is light cyan too). */
+[data-page="style"] { --ground: var(--color-pink); --fg-2: var(--color-light-cyan); --label: var(--color-light-cyan); }
 [data-page="articles"] { --ground: var(--color-ink); --label: var(--color-blue); }
 [data-page="content"] { --ground: var(--color-charcoal); --label: var(--color-green); }
 /* Sign-in, Help, Shared Qs and Account: dark slate (slate teal deepened with ink), so they don't borrow a tab's colour.
