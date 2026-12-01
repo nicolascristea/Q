@@ -8,7 +8,6 @@ export const TABS = [
     { id: 'music', label: 'Music', one: 'thing to listen to', many: 'things to listen to' },
     { id: 'books', label: 'Books', one: 'book to read', many: 'books to read' },
     { id: 'travel', label: 'Travel', one: 'trip to take', many: 'trips to take' },
-    { id: 'experiences', label: 'Experiences', one: 'experience to try', many: 'experiences to try' },
     { id: 'design', label: 'Art & Design', one: 'piece of art or design to see', many: 'art and design to see' },
     { id: 'products', label: 'Products', one: 'product to check out', many: 'products to check out' },
     { id: 'style', label: 'Style', one: 'look to try', many: 'looks to try' },

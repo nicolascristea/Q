@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
 import { api, account, groups as groupsApi, type Home, type Me, type Item, type PileResponse } from './lib/api';
-import { facetLabel, facets, inSources, SORTS, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
+import { facetLabel, facets, UNTYPED, inSources, SORTS, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
 import { FilterMenu } from './components/FilterMenu';
 import { ShowingLine } from './components/ShowingLine';
 import { Popover } from './components/Popover';
@@ -25,10 +25,11 @@ import { PullToRefresh } from './components/PullToRefresh';
 import { CardSkeletons, Message, Skeleton, ghost, solid } from './components/ui';
 import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
+import { countryOf } from './lib/country';
 import { current, HOME, push, readHash, replace, samePage, type Loc, type Page } from './lib/nav';
 
 // Distance only means something for things you go to.
-const NEAR_TABS: TabId[] = ['places', 'events', 'experiences'];
+const NEAR_TABS: TabId[] = ['places', 'events'];
 
 const fromShare = new URLSearchParams(window.location.search).has('share');
 const start = readHash();
@@ -229,6 +230,27 @@ export default function App() {
         g.forEach((x) => seen.add(x.id));
         groups.push(g);
       }
+      // Far away reads by country: "Japan · 4 stops", every time, with trips to the same country kept side by side.
+      if (s.title === 'Far away') {
+        const byCountry = new Map<string, Item[]>();
+        for (const g of groups) for (const i of g) {
+          const c = countryOf(i) ?? 'Elsewhere';
+          byCountry.set(c, [...(byCountry.get(c) ?? []), i]);
+        }
+        const countries = [...byCountry.entries()]
+          .sort((a, b) => (a[0] === 'Elsewhere' ? 1 : 0) - (b[0] === 'Elsewhere' ? 1 : 0) || b[1].length - a[1].length || a[0].localeCompare(b[0]));
+        return (
+          <section key={s.title} className="flex flex-col gap-lg">
+            <h2 className="text-[32px] font-light tracking-[-1px] tablet:text-[38px]">{s.title}</h2>
+            {countries.map(([country, list]) => (
+              <div key={country} className="flex flex-col gap-sm">
+                <h3 className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">{country} · {list.length} {list.length === 1 ? 'stop' : 'stops'}</h3>
+                {grid(list)}
+              </div>
+            ))}
+          </section>
+        );
+      }
       return (
         <section key={s.title} className="flex flex-col gap-lg">
           <h2 className="text-[32px] font-light tracking-[-1px] tablet:text-[38px]">{s.title}</h2>
@@ -246,7 +268,7 @@ export default function App() {
   // Drop selections for groups you're no longer in, then filter and sort on this device.
   const sources = prefs.sources.filter((s) => s === 'mine' || groups.some((g) => g.id === s));
   const inSource = (data?.items ?? []).filter((i) => inSources(i, sources));
-  // Distance applies only on Places, Events and Experiences, once a radius is chosen; items with no known position are left out then.
+  // Distance applies only on Places and Events, once a radius is chosen; items with no known position are left out then.
   const near = tabId !== null && NEAR_TABS.includes(tabId);
   const radius = near ? distance.radius : null;
   const originOk = distance.origin !== 'here' || here !== null;
@@ -256,8 +278,9 @@ export default function App() {
   // Each tab can be narrowed by type (restaurant, festival, thriller…); Products by topic. Counted from what's in view.
   const typeCounts = new Map<string, number>();
   if (tabId) for (const i of nearby) for (const t of facets(i, tabId)) typeCounts.set(t, (typeCounts.get(t) ?? 0) + 1);
+  // Other always goes last, whatever its count.
   const types = [...typeCounts.entries()]
-    .sort((a, b) => b[1] - a[1] || facetLabel(a[0]).localeCompare(facetLabel(b[0])))
+    .sort((a, b) => Number(a[0] === UNTYPED) - Number(b[0] === UNTYPED) || b[1] - a[1] || facetLabel(a[0]).localeCompare(facetLabel(b[0])))
     .map(([value, n]) => ({ value, label: facetLabel(value), n }));
   // Ticked values that no longer exist in this list (e.g. after a source change) are ignored.
   const activeTypes = pickedTypes.filter((t) => typeCounts.has(t));
@@ -318,12 +341,13 @@ export default function App() {
       {listing && (
         // Same gap above the Showing line as below it (gap-xl here and in the page column).
         <div className="flex flex-col gap-xl">
-          {(near || types.length > 1 || pickedTypes.length > 0) && <div className="flex flex-wrap items-center gap-sm py-md">
+          {/* Every tab has the type filter, even before it has anything in it. */}
+          <div className="flex flex-wrap items-center gap-sm py-md">
             <div className="seg">
               <FilterMenu types={types} heading={tabId === 'products' ? 'Topic' : 'Type'} picked={pickedTypes.includes('-') ? ['-'] : activeTypes} onChange={setPickedTypes} />
               {near && <DistanceFilter homes={homes} value={distance} onChange={updateDistance} onHere={setHere} />}
             </div>
-          </div>}
+          </div>
           <div className="flex flex-col gap-sm">
             <div className={`menu-row ${loading || error ? 'invisible' : ''}`}>
               <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}

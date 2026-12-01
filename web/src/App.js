@@ -2,7 +2,7 @@ import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-run
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { supabase } from './lib/supabase';
 import { api, account, groups as groupsApi } from './lib/api';
-import { facetLabel, facets, inSources, SORTS, loadPrefs, savePrefs, sortItems } from './lib/queue';
+import { facetLabel, facets, UNTYPED, inSources, SORTS, loadPrefs, savePrefs, sortItems } from './lib/queue';
 import { FilterMenu } from './components/FilterMenu';
 import { ShowingLine } from './components/ShowingLine';
 import { Popover } from './components/Popover';
@@ -25,9 +25,10 @@ import { PullToRefresh } from './components/PullToRefresh';
 import { CardSkeletons, Message, Skeleton, ghost, solid } from './components/ui';
 import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance } from './lib/distance';
+import { countryOf } from './lib/country';
 import { current, HOME, push, readHash, replace, samePage } from './lib/nav';
 // Distance only means something for things you go to.
-const NEAR_TABS = ['places', 'events', 'experiences'];
+const NEAR_TABS = ['places', 'events'];
 const fromShare = new URLSearchParams(window.location.search).has('share');
 const start = readHash();
 // A trip's name: the most common region in its stops' addresses (second-to-last address part).
@@ -255,13 +256,25 @@ export default function App() {
                 g.forEach((x) => seen.add(x.id));
                 groups.push(g);
             }
+            // Far away reads by country: "Japan · 4 stops", every time, with trips to the same country kept side by side.
+            if (s.title === 'Far away') {
+                const byCountry = new Map();
+                for (const g of groups)
+                    for (const i of g) {
+                        const c = countryOf(i) ?? 'Elsewhere';
+                        byCountry.set(c, [...(byCountry.get(c) ?? []), i]);
+                    }
+                const countries = [...byCountry.entries()]
+                    .sort((a, b) => (a[0] === 'Elsewhere' ? 1 : 0) - (b[0] === 'Elsewhere' ? 1 : 0) || b[1].length - a[1].length || a[0].localeCompare(b[0]));
+                return (_jsxs("section", { className: "flex flex-col gap-lg", children: [_jsx("h2", { className: "text-[32px] font-light tracking-[-1px] tablet:text-[38px]", children: s.title }), countries.map(([country, list]) => (_jsxs("div", { className: "flex flex-col gap-sm", children: [_jsxs("h3", { className: "text-sm tracking-[0.08em] uppercase text-[var(--label)]", children: [country, " \u00B7 ", list.length, " ", list.length === 1 ? 'stop' : 'stops'] }), grid(list)] }, country)))] }, s.title));
+            }
             return (_jsxs("section", { className: "flex flex-col gap-lg", children: [_jsx("h2", { className: "text-[32px] font-light tracking-[-1px] tablet:text-[38px]", children: s.title }), groups.map((g) => (_jsxs("div", { className: "flex flex-col gap-sm", children: [g.length > 1 && _jsxs("h3", { className: "text-sm tracking-[0.08em] uppercase text-[var(--label)]", children: [tripName(g), " \u00B7 ", g.length, " stops"] }), grid(g)] }, g[0].id)))] }, s.title));
         });
     }
     // Drop selections for groups you're no longer in, then filter and sort on this device.
     const sources = prefs.sources.filter((s) => s === 'mine' || groups.some((g) => g.id === s));
     const inSource = (data?.items ?? []).filter((i) => inSources(i, sources));
-    // Distance applies only on Places, Events and Experiences, once a radius is chosen; items with no known position are left out then.
+    // Distance applies only on Places and Events, once a radius is chosen; items with no known position are left out then.
     const near = tabId !== null && NEAR_TABS.includes(tabId);
     const radius = near ? distance.radius : null;
     const originOk = distance.origin !== 'here' || here !== null;
@@ -274,8 +287,9 @@ export default function App() {
         for (const i of nearby)
             for (const t of facets(i, tabId))
                 typeCounts.set(t, (typeCounts.get(t) ?? 0) + 1);
+    // Other always goes last, whatever its count.
     const types = [...typeCounts.entries()]
-        .sort((a, b) => b[1] - a[1] || facetLabel(a[0]).localeCompare(facetLabel(b[0])))
+        .sort((a, b) => Number(a[0] === UNTYPED) - Number(b[0] === UNTYPED) || b[1] - a[1] || facetLabel(a[0]).localeCompare(facetLabel(b[0])))
         .map(([value, n]) => ({ value, label: facetLabel(value), n }));
     // Ticked values that no longer exist in this list (e.g. after a source change) are ignored.
     const activeTypes = pickedTypes.filter((t) => typeCounts.has(t));
@@ -299,7 +313,7 @@ export default function App() {
                                             return (_jsx("li", { children: _jsx("button", { onClick: () => goTab(t.id), "aria-current": active ? 'page' : undefined, className: `pb-xs text-lg transition-colors duration-200 ${active ? 'border-b-2 border-[var(--label)] font-medium' : 'text-[var(--fg-2)] hover:text-[var(--fg)]'}`, children: t.label }) }, t.id));
                                         }) }) })] }), listing && (
                         // Same gap above the Showing line as below it (gap-xl here and in the page column).
-                        _jsxs("div", { className: "flex flex-col gap-xl", children: [(near || types.length > 1 || pickedTypes.length > 0) && _jsx("div", { className: "flex flex-wrap items-center gap-sm py-md", children: _jsxs("div", { className: "seg", children: [_jsx(FilterMenu, { types: types, heading: tabId === 'products' ? 'Topic' : 'Type', picked: pickedTypes.includes('-') ? ['-'] : activeTypes, onChange: setPickedTypes }), near && _jsx(DistanceFilter, { homes: homes, value: distance, onChange: updateDistance, onHere: setHere })] }) }), _jsx("div", { className: "flex flex-col gap-sm", children: _jsxs("div", { className: `menu-row ${loading || error ? 'invisible' : ''}`, children: [_jsx(ShowingLine, { groups: groups, sources: sources, onSources: (next) => updatePrefs({ ...prefs, sources: next }), count: items.length, tab: tabId }), _jsx(Popover, { label: "Sort", align: "right", trigger: (open, toggle) => (_jsxs("button", { onClick: toggle, "aria-expanded": open, "aria-haspopup": "true", className: "flex h-8 shrink-0 items-center gap-xs text-sm font-medium", children: [SORTS.find((o) => o.id === prefs.sort)?.label, _jsx("svg", { width: "12", height: "12", viewBox: "0 0 12 12", fill: "none", "aria-hidden": "true", children: _jsx("path", { d: "M3 4.5l3 3 3-3", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }) })] })), children: (close) => SORTS.map((o) => (_jsxs("button", { onClick: () => { updatePrefs({ ...prefs, sort: o.id }); close(); }, "aria-pressed": o.id === prefs.sort, className: "flex h-11 items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]", children: [o.label, o.id === prefs.sort && _jsx("svg", { width: "16", height: "16", viewBox: "0 0 14 14", fill: "none", "aria-hidden": "true", className: "text-[var(--label)]", children: _jsx("path", { d: "M3 7.5l2.5 2.5L11 4.5", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }) })] }, o.id))) }), tabId === 'events' && (_jsx("div", { role: "group", "aria-label": "Show events as", className: "flex shrink-0 rounded-sm ring-1 ring-[var(--fg-2)]", children: ['list', 'calendar'].map((v) => (_jsx("button", { onClick: () => pickEventView(v), "aria-pressed": eventView === v, "aria-label": v === 'list' ? 'List' : 'Calendar', title: v === 'list' ? 'List' : 'Calendar', className: `flex h-8 w-8 items-center justify-center rounded-sm ${eventView === v ? 'bg-[var(--fg)] text-[var(--ground)]' : 'hover:bg-[var(--panel)]'}`, children: _jsx("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", children: v === 'list'
+                        _jsxs("div", { className: "flex flex-col gap-xl", children: [_jsx("div", { className: "flex flex-wrap items-center gap-sm py-md", children: _jsxs("div", { className: "seg", children: [_jsx(FilterMenu, { types: types, heading: tabId === 'products' ? 'Topic' : 'Type', picked: pickedTypes.includes('-') ? ['-'] : activeTypes, onChange: setPickedTypes }), near && _jsx(DistanceFilter, { homes: homes, value: distance, onChange: updateDistance, onHere: setHere })] }) }), _jsx("div", { className: "flex flex-col gap-sm", children: _jsxs("div", { className: `menu-row ${loading || error ? 'invisible' : ''}`, children: [_jsx(ShowingLine, { groups: groups, sources: sources, onSources: (next) => updatePrefs({ ...prefs, sources: next }), count: items.length, tab: tabId }), _jsx(Popover, { label: "Sort", align: "right", trigger: (open, toggle) => (_jsxs("button", { onClick: toggle, "aria-expanded": open, "aria-haspopup": "true", className: "flex h-8 shrink-0 items-center gap-xs text-sm font-medium", children: [SORTS.find((o) => o.id === prefs.sort)?.label, _jsx("svg", { width: "12", height: "12", viewBox: "0 0 12 12", fill: "none", "aria-hidden": "true", children: _jsx("path", { d: "M3 4.5l3 3 3-3", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }) })] })), children: (close) => SORTS.map((o) => (_jsxs("button", { onClick: () => { updatePrefs({ ...prefs, sort: o.id }); close(); }, "aria-pressed": o.id === prefs.sort, className: "flex h-11 items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]", children: [o.label, o.id === prefs.sort && _jsx("svg", { width: "16", height: "16", viewBox: "0 0 14 14", fill: "none", "aria-hidden": "true", className: "text-[var(--label)]", children: _jsx("path", { d: "M3 7.5l2.5 2.5L11 4.5", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }) })] }, o.id))) }), tabId === 'events' && (_jsx("div", { role: "group", "aria-label": "Show events as", className: "flex shrink-0 rounded-sm ring-1 ring-[var(--fg-2)]", children: ['list', 'calendar'].map((v) => (_jsx("button", { onClick: () => pickEventView(v), "aria-pressed": eventView === v, "aria-label": v === 'list' ? 'List' : 'Calendar', title: v === 'list' ? 'List' : 'Calendar', className: `flex h-8 w-8 items-center justify-center rounded-sm ${eventView === v ? 'bg-[var(--fg)] text-[var(--ground)]' : 'hover:bg-[var(--panel)]'}`, children: _jsx("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", children: v === 'list'
                                                             ? _jsxs(_Fragment, { children: [_jsx("path", { d: "M9 6h11M9 12h11M9 18h11" }), _jsx("circle", { cx: "4.5", cy: "6", r: "0.6", fill: "currentColor" }), _jsx("circle", { cx: "4.5", cy: "12", r: "0.6", fill: "currentColor" }), _jsx("circle", { cx: "4.5", cy: "18", r: "0.6", fill: "currentColor" })] })
                                                             : _jsxs(_Fragment, { children: [_jsx("rect", { x: "3.5", y: "5", width: "17", height: "15.5", rx: "2" }), _jsx("path", { d: "M3.5 10h17M8 3v4M16 3v4" })] }) }) }, v))) }))] }) })] })), _jsxs("main", { className: "flex flex-col gap-xl", children: [listing && error && (_jsx(Message, { role: "alert", tab: page, seed: error, title: error === 'offline' ? "You're offline" : "Couldn't load your Q", action: _jsx("button", { onClick: load, className: ghost, children: "Try again" }), children: error === 'offline' ? 'Check your connection, then try again.' : error })), loading && _jsx(CardSkeletons, {}), view.kind === 'groups' && _jsx(Groups, {}), view.kind === 'profile' && _jsx(Profile, { name: { first: me?.member.first_name ?? '', last: me?.member.last_name ?? '' }, email: email, onSaved: loadMe, onSignOut: () => supabase.auth.signOut(), onOpen: openItem, version: version }), view.kind === 'help' && _jsx(Help, {}), view.kind === 'tab' && data && !loading && (items.length === 0
                                     ? (data.items.some((i) => i.status === 'to_do')

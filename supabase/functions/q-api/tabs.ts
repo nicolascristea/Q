@@ -1,7 +1,7 @@
 // Which tab an entity lands in, and (for Travel) which bucket and trip.
 // Shared logic: keep web/src/lib/tabs.ts in sync with the TAB list here.
 
-export const TABS = ['places', 'events', 'film', 'music', 'books', 'travel', 'experiences', 'design', 'products', 'style', 'articles', 'content'] as const;
+export const TABS = ['places', 'events', 'film', 'music', 'books', 'travel', 'design', 'products', 'style', 'articles', 'content'] as const;
 export type Tab = (typeof TABS)[number];
 
 export type Home = { label: string; lat: number; lng: number };
@@ -36,7 +36,7 @@ export function placeEntity(e: EntityLike, homes: Home[], ranges: Ranges = DEFAU
     case 'article': return { tab: 'articles' };
     case 'deal': return { tab: 'travel', travel: 'far_away' };
     case 'place': {
-      if (e.intent === 'try' || e.intent === 'buy') return { tab: 'experiences' };
+      // Places to try or buy (a class, a spa, a tasting) sort by distance like any other place; there's no separate Experiences tab.
       const miles = nearestHomeMiles(e, homes);
       if (miles == null || miles <= ranges.localMiles) return { tab: 'places', miles };
       return { tab: 'travel', travel: miles <= ranges.roadTripMiles ? 'road_trip' : 'far_away', miles };
