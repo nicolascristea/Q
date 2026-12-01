@@ -11,6 +11,7 @@ import { EventCalendar } from './components/EventCalendar';
 import { locateMissing } from './lib/geocode';
 import { BottomNav } from './components/BottomNav';
 import { AddSheet } from './components/AddSheet';
+import { BacklogToast } from './components/BacklogToast';
 import { Avatar, HelpButton, GroupsButton, initials } from './components/TopBarIcons';
 import { countOf, sentence, TABS, type TabId } from './lib/tabs';
 import { SignIn } from './components/SignIn';
@@ -252,7 +253,6 @@ export default function App() {
   const nearby = radius != null && originOk
     ? inSource.filter((i) => { const d = distanceTo(i, distance.origin, homes, here); return d != null && d <= radius; })
     : inSource;
-  const noPosition = radius != null && originOk ? inSource.filter((i) => distanceTo(i, distance.origin, homes, here) == null).length : 0;
   // Each tab can be narrowed by type (restaurant, festival, thriller…); Products by topic. Counted from what's in view.
   const typeCounts = new Map<string, number>();
   if (tabId) for (const i of nearby) for (const t of facets(i, tabId)) typeCounts.set(t, (typeCounts.get(t) ?? 0) + 1);
@@ -357,7 +357,6 @@ export default function App() {
                 </div>
               )}
             </div>
-            {noPosition > 0 && <p className="text-sm text-[var(--fg-2)]">{noPosition} without a known location hidden while a distance is set.</p>}
           </div>
         </div>
       )}
@@ -394,6 +393,7 @@ export default function App() {
       {listing && <BottomNav searching={searching} query={query} onQuery={setQuery} onSearchOpen={() => setSearching(true)}
         onSearch={() => { if (query.trim()) runSearch(query.trim()); }}
         onClose={closeSearch} onAdd={openAdd} />}
+      {!adding && <BacklogToast onFinished={load} />}
       {adding && <AddSheet origin={adding} fromShare={fromShare} onClose={closeAdd} />}
       {open && <ItemDetail id={open} onClose={closeItem} onChanged={() => { load(); loadFound(); setVersion((v) => v + 1); }} />}
     </div>

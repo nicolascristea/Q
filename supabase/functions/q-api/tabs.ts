@@ -1,7 +1,7 @@
 // Which tab an entity lands in, and (for Travel) which bucket and trip.
 // Shared logic: keep web/src/lib/tabs.ts in sync with the TAB list here.
 
-export const TABS = ['places', 'events', 'film', 'music', 'books', 'travel', 'experiences', 'design', 'products', 'articles', 'content'] as const;
+export const TABS = ['places', 'events', 'film', 'music', 'books', 'travel', 'experiences', 'design', 'products', 'style', 'articles', 'content'] as const;
 export type Tab = (typeof TABS)[number];
 
 export type Home = { label: string; lat: number; lng: number };
@@ -32,6 +32,7 @@ export function placeEntity(e: EntityLike, homes: Home[], ranges: Ranges = DEFAU
     case 'design': return { tab: 'design' };
     case 'event': return { tab: 'events' };
     case 'product': return { tab: 'products' };
+    case 'style': return { tab: 'style' };
     case 'article': return { tab: 'articles' };
     case 'deal': return { tab: 'travel', travel: 'far_away' };
     case 'place': {
