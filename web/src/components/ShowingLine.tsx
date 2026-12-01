@@ -15,7 +15,7 @@ const menuButton = (label: string) => (open: boolean, toggle: () => void): React
 // In search there is no status, so it reads "Showing results for Everyone". Empty sources means every queue.
 export function ShowingLine({ groups, sources, onSources, status, onStatus, count }: {
   groups: { id: string; name: string }[]; sources: Sources; onSources: (s: Sources) => void;
-  status: Item['status'] | null; onStatus: (s: Item['status']) => void; count: number;
+  status: Item['status'] | null; onStatus: (s: Item['status']) => void; count: string;
 }) {
   const options = [{ id: 'mine', label: 'My Q', short: 'Me' }, ...groups.map((g) => ({ id: g.id, label: g.name, short: g.name }))];
   const all = sources.length === 0 || options.every((o) => sources.includes(o.id));
@@ -52,7 +52,7 @@ export function ShowingLine({ groups, sources, onSources, status, onStatus, coun
           )}
         </Popover>
       ) : <span className="font-medium text-[var(--fg)]">Me</span>}
-      <span className="ml-xs whitespace-nowrap">· {count}</span>
+      <span className="ml-xs">· {count}</span>
     </div>
   );
 }

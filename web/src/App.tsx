@@ -9,7 +9,7 @@ import { Onboarding } from './components/Onboarding';
 import { EventCalendar } from './components/EventCalendar';
 import { locateMissing } from './lib/geocode';
 import { AddButton, Avatar, HelpButton, GroupsButton, initials } from './components/TopBarIcons';
-import { TABS, type TabId } from './lib/tabs';
+import { countOf, sentence, TABS, type TabId } from './lib/tabs';
 import { SignIn } from './components/SignIn';
 import { ItemCard } from './components/ItemCard';
 import { ItemDetail } from './components/ItemDetail';
@@ -35,6 +35,14 @@ function tripName(items: Item[]): string {
     if (region) counts.set(region, (counts.get(region) ?? 0) + 1);
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? items[0]?.title ?? 'Trip';
+}
+
+// What an empty list says: "No books to read in your Q yet." on To do, plainer on Done and Skipped.
+function emptyText(tab: TabId, status: Item['status']): string {
+  const many = TABS.find((t) => t.id === tab)?.many ?? 'things';
+  if (status === 'done') return `No ${many} marked done yet.`;
+  if (status === 'dismissed') return `No skipped ${many}.`;
+  return `No ${many} in your Q yet. Tap + to add one.`;
 }
 
 export default function App() {
@@ -109,9 +117,7 @@ export default function App() {
   const email = session.user.email ?? '';
   const fullName = [me?.member.first_name, me?.member.last_name].filter(Boolean).join(' ') || me?.member.display_name || email;
 
-  // Tapping a tag on a card searches for it (search covers tags).
-  const searchTag = (t: string) => { setQuery(t); setView({ kind: 'search', q: t }); };
-  const card = (i: Item) => <ItemCard key={i.id} item={i} onOpen={() => setOpen(i.id)} onTag={searchTag} />;
+  const card = (i: Item) => <ItemCard key={i.id} item={i} onOpen={() => setOpen(i.id)} />;
   const grid = (items: Item[]) => (
     <div className="grid grid-cols-1 gap-md min-[400px]:grid-cols-2 tablet:grid-cols-3 desktop:grid-cols-4">{items.map(card)}</div>
   );
@@ -228,7 +234,7 @@ export default function App() {
           <div className="flex flex-col gap-sm">
             <div className="flex items-center justify-between gap-sm">
               <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}
-                status={view.kind === 'tab' ? status : null} onStatus={setStatus} count={items.length} />
+                status={view.kind === 'tab' ? status : null} onStatus={setStatus} count={countOf(items.length, tabId)} />
               {view.kind === 'tab' && view.tab === 'events' && (
                 <div role="group" aria-label="Show events as" className="flex shrink-0 rounded-sm ring-1 ring-[var(--fg-2)]">
                   {(['list', 'calendar'] as const).map((v) => (
@@ -259,10 +265,10 @@ export default function App() {
         {view.kind === 'help' && <Help />}
         {view.kind === 'search' && (
           <>
-            <h2 className="text-[32px] font-light tracking-[-1px]">{items.length} {items.length === 1 ? 'result' : 'results'} for “{view.q}”</h2>
+            <h2 className="text-[32px] font-light tracking-[-1px]">{countOf(items.length)} matching “{view.q}”</h2>
             {TABS.filter((t) => items.some((i) => i.tab === t.id)).map((t) => (
               <section key={t.id} className="flex flex-col gap-md">
-                <h3 className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">{t.label}</h3>
+                <h3 className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">{sentence(t.many)}</h3>
                 {grid(items.filter((i) => i.tab === t.id))}
               </section>
             ))}
@@ -270,7 +276,7 @@ export default function App() {
         )}
         {view.kind === 'tab' && data && (
           items.length === 0
-            ? <p className="text-lg text-[var(--fg-2)]">Nothing in your Q here yet. Tap + to add something.</p>
+            ? <p className="text-lg text-[var(--fg-2)]">{emptyText(view.tab, status)}</p>
             : view.tab === 'travel' ? travel(items)
             : view.tab === 'events' && eventView === 'calendar' ? <EventCalendar items={items} onOpen={setOpen} />
             : grid(items)

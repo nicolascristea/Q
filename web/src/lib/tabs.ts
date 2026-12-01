@@ -1,15 +1,25 @@
-// Keep in sync with supabase/functions/q-api/tabs.ts
+// Keep the ids in sync with supabase/functions/q-api/tabs.ts.
+// `one` and `many` name what's in the tab the way Q talks about it: books to read, places to visit.
+// Anything without a type is just a thing.
 export const TABS = [
-  { id: 'places', label: 'Places' },
-  { id: 'events', label: 'Events' },
-  { id: 'film', label: 'Film & TV' },
-  { id: 'music', label: 'Music' },
-  { id: 'books', label: 'Books' },
-  { id: 'travel', label: 'Travel' },
-  { id: 'experiences', label: 'Experiences' },
-  { id: 'design', label: 'Art & Design' },
-  { id: 'products', label: 'Products' },
-  { id: 'articles', label: 'Articles' },
-  { id: 'content', label: 'Content' },
+  { id: 'places', label: 'Places', one: 'place to visit', many: 'places to visit' },
+  { id: 'events', label: 'Events', one: 'event to attend', many: 'events to attend' },
+  { id: 'film', label: 'Film & TV', one: 'movie or show to watch', many: 'movies and shows to watch' },
+  { id: 'music', label: 'Music', one: 'thing to listen to', many: 'music to listen to' },
+  { id: 'books', label: 'Books', one: 'book to read', many: 'books to read' },
+  { id: 'travel', label: 'Travel', one: 'trip to take', many: 'trips to take' },
+  { id: 'experiences', label: 'Experiences', one: 'experience to try', many: 'experiences to try' },
+  { id: 'design', label: 'Art & Design', one: 'piece of art or design to see', many: 'art and design to see' },
+  { id: 'products', label: 'Products', one: 'product to check out', many: 'products to check out' },
+  { id: 'articles', label: 'Articles', one: 'article to read', many: 'articles to read' },
+  { id: 'content', label: 'Content', one: 'thing to check out', many: 'things to check out' },
 ] as const;
 export type TabId = (typeof TABS)[number]['id'];
+
+// "3 books to read", "1 place to visit", "2 things".
+export function countOf(n: number, tab?: TabId | null): string {
+  const t = tab ? TABS.find((x) => x.id === tab) : undefined;
+  return `${n} ${t ? (n === 1 ? t.one : t.many) : n === 1 ? 'thing' : 'things'}`;
+}
+
+export const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
