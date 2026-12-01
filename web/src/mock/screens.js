@@ -6,7 +6,7 @@ import { Toast } from '../components/edge/Toast';
 import { Banner, Icon } from '../components/edge/Banner';
 import { PendingCard } from '../components/edge/PendingCard';
 import { ConfirmSheet } from '../components/edge/ConfirmSheet';
-import { CloseBar, DetailTop, Grid, ListHead, Nav, Page, Pills, TopBar, bigPrimary, bigSecondary, family, item, label } from './kit';
+import { CloseBar, DetailTop, Grid, ListHead, Nav, Page, Pills, TopBar, bigPrimary, bigSecondary, bigFull, bigFullOutline, family, item, label } from './kit';
 const noop = () => { };
 const open = noop;
 const tartine = item('t', 'Tartine Manufactory', 'places', { address: '595 Alabama St, San Francisco, CA', shares: [family] });
@@ -59,7 +59,7 @@ export const SCREENS = [
     {
         id: 'invite-wrong-account', page: 'account', title: 'Invite opened in the wrong account',
         scenario: 'Dea was invited as dea@…, but opens the invite on a laptop signed in as her work address. Today she lands in an empty Q with no Family. Proposed: say whose invite it is and give the two ways forward.',
-        render: () => (_jsx(Page, { page: "account", list: false, children: _jsxs("div", { className: "mx-auto flex min-h-[760px] w-full max-w-[420px] flex-col justify-center gap-xl", children: [_jsxs("div", { className: "flex flex-col items-center gap-lg text-center", children: [_jsx(Logo, { size: 56 }), _jsx("h1", { className: "text-[34px] leading-tight font-light tracking-[-0.5px]", children: "This invite is for another email" }), _jsxs("p", { className: "text-[var(--fg-2)]", children: ["Nick invited ", _jsx("b", { className: "font-medium text-[var(--fg)]", children: "dea@example.com" }), " to Family ", _jsx(Qm, {}), ". You\u2019re signed in as ", _jsx("b", { className: "font-medium text-[var(--fg)]", children: "dea@work.example" }), "."] })] }), _jsxs("div", { className: "flex flex-col gap-sm", children: [_jsx("button", { className: bigPrimary, children: "Sign in as dea@example.com" }), _jsx("button", { className: bigSecondary, children: "Stay signed in here" })] }), _jsx("p", { className: "px-lg text-center text-sm text-[var(--fg-2)]", children: "To use this account instead, ask Nick to invite dea@work.example." })] }) })),
+        render: () => (_jsx(Page, { page: "account", list: false, children: _jsxs("div", { className: "mx-auto flex min-h-[760px] w-full max-w-[420px] flex-col justify-center gap-xl", children: [_jsxs("div", { className: "flex flex-col items-center gap-lg text-center", children: [_jsx(Logo, { size: 56 }), _jsx("h1", { className: "text-[34px] leading-tight font-light tracking-[-0.5px]", children: "This invite is for another email" }), _jsxs("p", { className: "text-[var(--fg-2)]", children: ["Nick invited ", _jsx("b", { className: "font-medium text-[var(--fg)]", children: "dea@example.com" }), " to Family ", _jsx(Qm, {}), ". You\u2019re signed in as ", _jsx("b", { className: "font-medium text-[var(--fg)]", children: "dea@work.example" }), "."] })] }), _jsxs("div", { className: "flex flex-col gap-sm", children: [_jsx("button", { className: bigFull, children: "Sign in as dea@example.com" }), _jsx("button", { className: bigFullOutline, children: "Stay signed in here" })] }), _jsx("p", { className: "px-lg text-center text-sm text-[var(--fg-2)]", children: "To use this account instead, ask Nick to invite dea@work.example." })] }) })),
     },
     {
         id: 'removed-from-q', page: 'account', title: 'Removed from a shared Q',
@@ -68,13 +68,13 @@ export const SCREENS = [
     },
     {
         id: 'owner-leave', page: 'account', title: 'The owner wants to leave',
-        scenario: 'Nick owns Family and taps Leave. Today the owner has no Leave row at all. Proposed: hand it on first, or delete it for everyone, with what that does spelled out.',
-        render: () => (_jsxs(Page, { page: "account", list: false, children: [_jsx(TopBar, { groups: true }), _jsxs("section", { className: "mx-auto flex w-full max-w-[560px] flex-col gap-lg", children: [_jsx("h2", { className: "text-[32px] font-light tracking-[-1px]", children: "Shared Qs" }), _jsxs("div", { className: "flex items-baseline justify-between px-lg", children: [_jsxs("h3", { className: "text-[22px] font-light", children: ["Family ", _jsx(Qm, {})] }), _jsx("span", { className: "text-sm text-[var(--fg-2)]", children: "4 things" })] }), _jsxs("div", { className: group, children: [['Teo', 'Dea'].map((n, i) => _jsxs("div", { className: `${row} ${i ? rule : ''}`, children: [n, _jsx("span", { className: "text-sm text-[var(--fg-2)]", children: "member" })] }, n)), _jsxs("div", { className: `${row} ${rule}`, children: ["Nick", _jsx("span", { className: "text-sm text-[var(--fg-2)]", children: "you, owner" })] })] })] }), _jsxs(ConfirmSheet, { title: _jsxs(_Fragment, { children: ["Before you leave Family ", _jsx(Qm, {})] }), actions: [
-                        { label: 'Make Teo the owner and leave', kind: 'primary' },
-                        { label: 'Make Dea the owner and leave' },
-                        { label: 'Delete Family Q for everyone', kind: 'quiet' },
-                        { label: 'Stay', kind: 'quiet' },
-                    ], children: [_jsx("p", { children: "You own it, so someone needs to look after it. The new owner can invite and remove people." }), _jsx("p", { children: "The 4 things you added there leave it when you go. Teo\u2019s and Dea\u2019s stay." })] })] })),
+        scenario: 'Nick owns Family and taps Leave. Today the owner has no Leave row at all. Proposed: pick the next owner from a dropdown and leave, or delete the Q for everyone. Cancel is worded like the other sheets.',
+        render: () => _jsx(OwnerLeave, { open: false }),
+    },
+    {
+        id: 'owner-leave-picker', page: 'account', title: 'Picking the next owner',
+        scenario: 'The New owner dropdown open: everyone in Family, most active first, with the current pick ticked.',
+        render: () => _jsx(OwnerLeave, { open: true }),
     },
     {
         id: 'delete-shared', page: 'places', title: 'Deleting something others have',
@@ -97,12 +97,12 @@ export const SCREENS = [
     },
     {
         id: 'delete-account', page: 'account', title: 'Delete your account',
-        scenario: 'Needed before the App Store (Apple requires in-app account deletion) and fair on the web too. At the foot of Account › Profile: Download my data, then Delete account, which spells out what happens to shared things.',
-        render: () => (_jsxs(Page, { page: "account", list: false, children: [_jsx(CloseBar, {}), _jsxs("section", { className: "mx-auto flex w-full max-w-[560px] flex-col gap-lg", children: [_jsx("h2", { className: "text-[32px] font-light tracking-[-1px]", children: "Account" }), _jsx("h3", { className: heading, children: "Your data" }), _jsxs("div", { className: group, children: [_jsxs("button", { className: `${row} text-left`, children: ["Download everything in your Q", _jsx("span", { className: rowAction, children: ".zip" })] }), _jsx("button", { className: `${row} ${rule} text-left`, children: "Delete account" })] })] }), _jsxs(ConfirmSheet, { title: "Delete your Q account?", actions: [
+        scenario: 'Needed before the App Store (Apple requires in-app account deletion) and fair on the web too. At the foot of Account › Profile: Download your Q as a CSV, then Delete account, which spells out what happens to shared things.',
+        render: () => (_jsxs(Page, { page: "account", list: false, children: [_jsx(CloseBar, {}), _jsxs("section", { className: "mx-auto flex w-full max-w-[560px] flex-col gap-lg", children: [_jsx("h2", { className: "text-[32px] font-light tracking-[-1px]", children: "Account" }), _jsx("h3", { className: heading, children: "Your data" }), _jsxs("div", { className: group, children: [_jsxs("button", { className: `${row} text-left`, children: [_jsxs("span", { children: ["Download your ", _jsx(Qm, {})] }), _jsx("span", { className: rowAction, children: "CSV" })] }), _jsx("button", { className: `${row} ${rule} text-left`, children: "Delete account" })] })] }), _jsxs(ConfirmSheet, { title: "Delete your Q account?", actions: [
                         { label: 'Delete my account', kind: 'primary' },
-                        { label: 'Download my data first' },
+                        { label: 'Download a CSV first' },
                         { label: 'Cancel', kind: 'quiet' },
-                    ], children: [_jsx("p", { children: "Your Q, your notes, tags, homes and sign-in go for good. 214 things and 1,120 screenshots." }), _jsxs("p", { children: ["Family ", _jsx(Qm, {}), " passes to Teo. What you shared in Close friends ", _jsx(Qm, {}), " leaves it."] }), _jsx("div", { className: `${pillField} h-14`, children: _jsx("span", { className: `${pillInput} flex items-center text-base text-[var(--fg-2)]`, children: "Type DELETE to confirm" }) })] })] })),
+                    ], children: [_jsx("p", { children: "Your Q, your notes, tags, homes and sign-in go for good. 214 things and 1,120 screenshots." }), _jsx("p", { children: "The CSV has one row per thing: title, type, status, tags, notes, links, address and the Qs it\u2019s in." }), _jsxs("p", { children: ["Family ", _jsx(Qm, {}), " passes to Teo. What you shared in Close friends ", _jsx(Qm, {}), " leaves it."] }), _jsx("div", { className: `${pillField} h-14`, children: _jsx("span", { className: `${pillInput} flex items-center text-base text-[var(--fg-2)]`, children: "Type DELETE to confirm" }) })] })] })),
     },
     {
         id: 'long-content', page: 'music', title: 'Long names and small screens',
@@ -110,6 +110,17 @@ export const SCREENS = [
         render: () => (_jsxs(Page, { page: "music", children: [_jsx(ListHead, { tab: "music", n: 3, pills: _jsx(Pills, { left: "All types", right: "Any distance" }) }), _jsxs(Grid, { children: [_jsx(ItemCard, { item: item('m1', 'Sufjan Stevens — Illinois (Deluxe 20th Anniversary Edition) 🎺', 'music', { kind: 'album', shares: [{ ...family, by: 'Anaïs-Margaux', group: 'Weekend ski crew & the Tahoe house' }] }), onOpen: open }), _jsx(ItemCard, { item: item('m2', 'Björk', 'music', { kind: 'artist' }), onOpen: open }), _jsx(ItemCard, { item: item('m3', 'Floating Points, Pharoah Sanders & The London Symphony Orchestra – Promises', 'music', { kind: 'album' }), onOpen: open })] }), _jsx(Nav, {})] })),
     },
 ];
+// Leaving a shared Q you own: pick who looks after it next, or delete it for everyone.
+const members = [['Teo', '12 things'], ['Dea', '9 things'], ['Sam', '3 things'], ['Priya', '1 thing']];
+function OwnerLeave({ open }) {
+    const caret = _jsx("svg", { width: "14", height: "14", viewBox: "0 0 12 12", fill: "none", "aria-hidden": "true", className: open ? 'rotate-180' : '', children: _jsx("path", { d: "M3 4.5l3 3 3-3", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }) });
+    const menu = 'bg-[color-mix(in_srgb,var(--ground)_62%,black)]';
+    return (_jsxs(Page, { page: "account", list: false, children: [_jsx(TopBar, { groups: true }), _jsxs("section", { className: "mx-auto flex w-full max-w-[560px] flex-col gap-lg", children: [_jsx("h2", { className: "text-[32px] font-light tracking-[-1px]", children: "Shared Qs" }), _jsxs("div", { className: "flex items-baseline justify-between px-lg", children: [_jsxs("h3", { className: "text-[22px] font-light", children: ["Family ", _jsx(Qm, {})] }), _jsx("span", { className: "text-sm text-[var(--fg-2)]", children: "25 things" })] })] }), _jsxs(ConfirmSheet, { title: _jsxs(_Fragment, { children: ["Before you leave Family ", _jsx(Qm, {})] }), actions: [
+                    { label: 'Make Teo the owner and leave', kind: 'primary' },
+                    { label: 'Delete Family Q for everyone' },
+                    { label: 'Cancel', kind: 'quiet' },
+                ], children: [_jsx("p", { children: "You own it, so someone needs to look after it. The new owner can invite and remove people." }), _jsxs("div", { className: "relative", children: [_jsxs("button", { "aria-expanded": open, "aria-haspopup": "listbox", className: `flex h-14 w-full items-center justify-between px-lg text-[var(--fg)] ${open ? `${menu} rounded-t-[28px]` : 'rounded-full bg-[var(--panel)] shadow-inset-subtle'}`, children: [_jsx("span", { className: "text-[var(--fg-2)]", children: "New owner" }), _jsxs("span", { className: "flex items-center gap-sm text-lg font-medium", children: ["Teo ", caret] })] }), open && (_jsx("div", { role: "listbox", "aria-label": "New owner", className: `absolute inset-x-0 top-full z-10 flex flex-col rounded-b-[28px] p-sm shadow-[0_18px_30px_-8px_rgba(0,0,0,.45)] ${menu}`, children: members.map(([n, c], i) => (_jsxs("button", { role: "option", "aria-selected": i === 0, className: "flex h-12 items-center justify-between rounded-[16px] px-md text-left text-[var(--fg)]", children: [_jsx("span", { className: "flex flex-col", children: _jsx("span", { className: "text-base", children: n }) }), _jsxs("span", { className: "flex items-center gap-md text-sm text-[var(--fg-2)]", children: [c, i === 0 && tick] })] }, n))) }))] }), _jsx("p", { children: "The 7 things you added there leave it when you go. Everyone else\u2019s stay." })] })] }));
+}
 // The Add sheet, drawn still, with a message and a Recently added list.
 function AddSheetMock({ link = '', msg, recent = [] }) {
     const soft = 'bg-[color-mix(in_srgb,var(--ground)_9%,transparent)]';

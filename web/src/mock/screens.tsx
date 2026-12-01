@@ -6,7 +6,7 @@ import { Toast } from '../components/edge/Toast';
 import { Banner, Icon } from '../components/edge/Banner';
 import { PendingCard } from '../components/edge/PendingCard';
 import { ConfirmSheet } from '../components/edge/ConfirmSheet';
-import { CloseBar, DetailTop, Grid, ListHead, Nav, Page, Pills, TopBar, bigPrimary, bigSecondary, family, item, label } from './kit';
+import { CloseBar, DetailTop, Grid, ListHead, Nav, Page, Pills, TopBar, bigPrimary, bigSecondary, bigFull, bigFullOutline, family, item, label } from './kit';
 
 const noop = () => {};
 const open = noop;
@@ -137,8 +137,8 @@ export const SCREENS: Screen[] = [
             <p className="text-[var(--fg-2)]">Nick invited <b className="font-medium text-[var(--fg)]">dea@example.com</b> to Family <Qm />. You’re signed in as <b className="font-medium text-[var(--fg)]">dea@work.example</b>.</p>
           </div>
           <div className="flex flex-col gap-sm">
-            <button className={bigPrimary}>Sign in as dea@example.com</button>
-            <button className={bigSecondary}>Stay signed in here</button>
+            <button className={bigFull}>Sign in as dea@example.com</button>
+            <button className={bigFullOutline}>Stay signed in here</button>
           </div>
           <p className="px-lg text-center text-sm text-[var(--fg-2)]">To use this account instead, ask Nick to invite dea@work.example.</p>
         </div>
@@ -166,29 +166,13 @@ export const SCREENS: Screen[] = [
   },
   {
     id: 'owner-leave', page: 'account', title: 'The owner wants to leave',
-    scenario: 'Nick owns Family and taps Leave. Today the owner has no Leave row at all. Proposed: hand it on first, or delete it for everyone, with what that does spelled out.',
-    render: () => (
-      <Page page="account" list={false}>
-        <TopBar groups />
-        <section className="mx-auto flex w-full max-w-[560px] flex-col gap-lg">
-          <h2 className="text-[32px] font-light tracking-[-1px]">Shared Qs</h2>
-          <div className="flex items-baseline justify-between px-lg"><h3 className="text-[22px] font-light">Family <Qm /></h3><span className="text-sm text-[var(--fg-2)]">4 things</span></div>
-          <div className={group}>
-            {['Teo', 'Dea'].map((n, i) => <div key={n} className={`${row} ${i ? rule : ''}`}>{n}<span className="text-sm text-[var(--fg-2)]">member</span></div>)}
-            <div className={`${row} ${rule}`}>Nick<span className="text-sm text-[var(--fg-2)]">you, owner</span></div>
-          </div>
-        </section>
-        <ConfirmSheet title={<>Before you leave Family <Qm /></>} actions={[
-          { label: 'Make Teo the owner and leave', kind: 'primary' },
-          { label: 'Make Dea the owner and leave' },
-          { label: 'Delete Family Q for everyone', kind: 'quiet' },
-          { label: 'Stay', kind: 'quiet' },
-        ]}>
-          <p>You own it, so someone needs to look after it. The new owner can invite and remove people.</p>
-          <p>The 4 things you added there leave it when you go. Teo’s and Dea’s stay.</p>
-        </ConfirmSheet>
-      </Page>
-    ),
+    scenario: 'Nick owns Family and taps Leave. Today the owner has no Leave row at all. Proposed: pick the next owner from a dropdown and leave, or delete the Q for everyone. Cancel is worded like the other sheets.',
+    render: () => <OwnerLeave open={false} />,
+  },
+  {
+    id: 'owner-leave-picker', page: 'account', title: 'Picking the next owner',
+    scenario: 'The New owner dropdown open: everyone in Family, most active first, with the current pick ticked.',
+    render: () => <OwnerLeave open />,
   },
   {
     id: 'delete-shared', page: 'places', title: 'Deleting something others have',
@@ -253,7 +237,7 @@ export const SCREENS: Screen[] = [
   },
   {
     id: 'delete-account', page: 'account', title: 'Delete your account',
-    scenario: 'Needed before the App Store (Apple requires in-app account deletion) and fair on the web too. At the foot of Account › Profile: Download my data, then Delete account, which spells out what happens to shared things.',
+    scenario: 'Needed before the App Store (Apple requires in-app account deletion) and fair on the web too. At the foot of Account › Profile: Download your Q as a CSV, then Delete account, which spells out what happens to shared things.',
     render: () => (
       <Page page="account" list={false}>
         <CloseBar />
@@ -261,16 +245,17 @@ export const SCREENS: Screen[] = [
           <h2 className="text-[32px] font-light tracking-[-1px]">Account</h2>
           <h3 className={heading}>Your data</h3>
           <div className={group}>
-            <button className={`${row} text-left`}>Download everything in your Q<span className={rowAction}>.zip</span></button>
+            <button className={`${row} text-left`}><span>Download your <Qm /></span><span className={rowAction}>CSV</span></button>
             <button className={`${row} ${rule} text-left`}>Delete account</button>
           </div>
         </section>
         <ConfirmSheet title="Delete your Q account?" actions={[
           { label: 'Delete my account', kind: 'primary' },
-          { label: 'Download my data first' },
+          { label: 'Download a CSV first' },
           { label: 'Cancel', kind: 'quiet' },
         ]}>
           <p>Your Q, your notes, tags, homes and sign-in go for good. 214 things and 1,120 screenshots.</p>
+          <p>The CSV has one row per thing: title, type, status, tags, notes, links, address and the Qs it’s in.</p>
           <p>Family <Qm /> passes to Teo. What you shared in Close friends <Qm /> leaves it.</p>
           <div className={`${pillField} h-14`}><span className={`${pillInput} flex items-center text-base text-[var(--fg-2)]`}>Type DELETE to confirm</span></div>
         </ConfirmSheet>
@@ -293,6 +278,47 @@ export const SCREENS: Screen[] = [
     ),
   },
 ];
+
+// Leaving a shared Q you own: pick who looks after it next, or delete it for everyone.
+const members = [['Teo', '12 things'], ['Dea', '9 things'], ['Sam', '3 things'], ['Priya', '1 thing']];
+function OwnerLeave({ open }: { open: boolean }) {
+  const caret = <svg width="14" height="14" viewBox="0 0 12 12" fill="none" aria-hidden="true" className={open ? 'rotate-180' : ''}><path d="M3 4.5l3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>;
+  const menu = 'bg-[color-mix(in_srgb,var(--ground)_62%,black)]';
+  return (
+    <Page page="account" list={false}>
+      <TopBar groups />
+      <section className="mx-auto flex w-full max-w-[560px] flex-col gap-lg">
+        <h2 className="text-[32px] font-light tracking-[-1px]">Shared Qs</h2>
+        <div className="flex items-baseline justify-between px-lg"><h3 className="text-[22px] font-light">Family <Qm /></h3><span className="text-sm text-[var(--fg-2)]">25 things</span></div>
+      </section>
+      <ConfirmSheet title={<>Before you leave Family <Qm /></>} actions={[
+        { label: 'Make Teo the owner and leave', kind: 'primary' },
+        { label: 'Delete Family Q for everyone' },
+        { label: 'Cancel', kind: 'quiet' },
+      ]}>
+        <p>You own it, so someone needs to look after it. The new owner can invite and remove people.</p>
+        <div className="relative">
+          <button aria-expanded={open} aria-haspopup="listbox"
+            className={`flex h-14 w-full items-center justify-between px-lg text-[var(--fg)] ${open ? `${menu} rounded-t-[28px]` : 'rounded-full bg-[var(--panel)] shadow-inset-subtle'}`}>
+            <span className="text-[var(--fg-2)]">New owner</span>
+            <span className="flex items-center gap-sm text-lg font-medium">Teo {caret}</span>
+          </button>
+          {open && (
+            <div role="listbox" aria-label="New owner" className={`absolute inset-x-0 top-full z-10 flex flex-col rounded-b-[28px] p-sm shadow-[0_18px_30px_-8px_rgba(0,0,0,.45)] ${menu}`}>
+              {members.map(([n, c], i) => (
+                <button key={n} role="option" aria-selected={i === 0} className="flex h-12 items-center justify-between rounded-[16px] px-md text-left text-[var(--fg)]">
+                  <span className="flex flex-col"><span className="text-base">{n}</span></span>
+                  <span className="flex items-center gap-md text-sm text-[var(--fg-2)]">{c}{i === 0 && tick}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <p>The 7 things you added there leave it when you go. Everyone else’s stay.</p>
+      </ConfirmSheet>
+    </Page>
+  );
+}
 
 // The Add sheet, drawn still, with a message and a Recently added list.
 function AddSheetMock({ link = '', msg, recent = [] }: { link?: string; msg: ReactNode; recent?: [string, string][] }) {

@@ -54,4 +54,7 @@ export function DetailTop({ it, byline, actions }) {
 }
 export const bigPrimary = 'flex h-14 flex-1 items-center justify-center rounded-full bg-[var(--fg)] text-lg font-medium text-[var(--ground)]';
 export const bigSecondary = 'flex h-14 flex-1 items-center justify-center rounded-full text-lg font-medium ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)]';
+// Full-width versions for buttons stacked one above the other.
+export const bigFull = 'flex h-14 w-full items-center justify-center rounded-full bg-[var(--fg)] text-lg font-medium text-[var(--ground)]';
+export const bigFullOutline = 'flex h-14 w-full items-center justify-center rounded-full text-lg font-medium ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)]';
 export const label = 'px-xs text-sm tracking-[0.12em] uppercase text-[var(--label)]';

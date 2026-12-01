@@ -9,7 +9,7 @@ New pieces that would carry over into the app as they are:
 - `PendingCard`: a card for something just added that Q is still reading, or couldn't read.
 - `ConfirmSheet`: a short bottom sheet for choices that touch other people or can't be undone. The safe choice is always last.
 
-![All sixteen](00-overview.png)
+![All of them](00-overview.png)
 
 | # | Screen | On main (Dec 1, after PRs 36 to 44) | Scenario | What building it needs |
 | --- | --- | --- | --- | --- |
@@ -23,9 +23,9 @@ New pieces that would carry over into the app as they are:
 | 8 | [Shared to Q before signing in](08-share-signed-out.png) | Not yet. | Share to Q from another app while signed out: keep the thing, sign in, finish the add. | Web only: the service worker already parks the share; SignIn shows it and the Add sheet picks it up after. |
 | 9 | [Invite opened in the wrong account](09-invite-wrong-account.png) | Partly. Sign-in asks for the address the invite went to, but a mismatch isn't caught. | The invite was for another email than the one signed in. | Q API: the invite route returns the invited email (masked) when it doesn't match. |
 | 10 | [Removed from a shared Q](10-removed-from-q.png) | Not yet. | Things disappear when you're removed or a Q is deleted. Shared Qs says why, once. | Schema: a small log of group events. **Needs Nick's yes.** |
-| 11 | [The owner wants to leave](11-owner-leave.png) | Not yet. | Owners have no Leave today. Hand it on, or delete it for everyone. | Q API: transfer ownership and delete group routes. |
+| 11 | [The owner wants to leave](11-owner-leave.png), [picker open](11b-owner-leave-picker.png) | Not yet. | Owners have no Leave today. Pick the next owner from a dropdown and leave, or delete it for everyone (outline button). Cancel matches the other sheets. | Q API: transfer ownership and delete group routes. |
 | 12 | [Deleting something others have](12-delete-shared.png) | Not yet. | Delete removes it for the group without saying so. Offer "take it out of my lists" first. | Mostly copy: "take it out of my lists" is today's Skip. The sheet needs who has it and the note count, both already on the item. |
 | 13 | [An event that has passed](13-past-event.png) | Mostly. Past events now wait behind a toggle at the foot of Events (PR 41). The "did you go?" prompt isn't built. | Ask once whether you went: I went (done) or Missed it (skip). | Web only. |
 | 14 | [Location is turned off](14-location-off.png) | Not yet. Same one-line message. | Say where the iPhone setting is, and keep the homes one tap away. | Web only: the Permissions API tells blocked from not-yet-asked. |
-| 15 | [Delete your account](15-delete-account.png) | Not yet. | Required for the App Store, fair on the web. Download first, say what happens to shared Qs. | Q API and schema: export and delete routes, ownership hand-off. **Needs Nick's yes.** |
+| 15 | [Delete your account](15-delete-account.png) | Not yet. | Required for the App Store, fair on the web. Download your Q as a CSV first, say what happens to shared Qs. | Q API and schema: a CSV export route, a delete route, ownership hand-off. **Needs Nick's yes.** |
 | 16 | [Long names and small screens](16-long-content.png) | Works on main. | 320 px wide, long titles, emoji, accents, a long Q name. Titles wrap, the shared pill truncates. | Already works; keep it in the test plan. |
