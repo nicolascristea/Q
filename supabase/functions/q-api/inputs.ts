@@ -2,11 +2,15 @@
 // the iPhone "Add to your Q" Shortcut (personal token) and email-in all end up here.
 // Each upload becomes a queued capture (status 'new') owned by the sender. The Mac mini run reads queued
 // captures and extracts items on Nick's Claude plan, so non-owners have a daily cap (members.daily_upload_cap).
+// A backlog (old screenshots, sent in bulk when someone joins) is stored with source 'export'. It doesn't count
+// toward the daily cap; instead each capped person may send BACKLOG_LIMIT once. The Mac mini reads live shares first.
 
 import type postgres from 'npm:postgres@3.4.5';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.49.4';
 
 export const MAX_BYTES = 10 * 1024 * 1024;
+export const BACKLOG_LIMIT = 500;
+export type Source = 'web' | 'shortcut' | 'email' | 'export';
 const SIGNED_URL_SECONDS = 7 * 24 * 60 * 60; // the daily run must pick it up within a week
 export const IMAGE_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif',
@@ -39,16 +43,30 @@ export async function remainingToday(sql: postgres.Sql, userId: string): Promise
   const cap = m?.daily_upload_cap as number | null | undefined;
   if (cap == null) return null;
   const [c] = await sql`
-    select (select count(*) from catch.captures where owner_id = ${userId} and captured_at > now() - interval '1 day')
+    select (select count(*) from catch.captures where owner_id = ${userId} and source <> 'export' and captured_at > now() - interval '1 day')
          + (select count(*) from catch.capture_senders where user_id = ${userId} and sent_at > now() - interval '1 day') as n`;
   return Math.max(0, cap - Number(c.n));
 }
 
+// How many more backlog screenshots this person may send (null = no limit, for the owner).
+export async function backlogLeft(sql: postgres.Sql, userId: string): Promise<number | null> {
+  const [m] = await sql`select daily_upload_cap from catch.members where user_id = ${userId}`;
+  if (m?.daily_upload_cap == null) return null;
+  const [c] = await sql`select count(*)::int as n from catch.captures where owner_id = ${userId} and source = 'export'`;
+  return Math.max(0, BACKLOG_LIMIT - c.n);
+}
+
 export async function ingest(
-  sql: postgres.Sql, admin: SupabaseClient, userId: string, source: 'web' | 'shortcut' | 'email', u: Upload,
+  sql: postgres.Sql, admin: SupabaseClient, userId: string, source: Source, u: Upload,
 ): Promise<IngestResult> {
-  const left = await remainingToday(sql, userId);
-  if (left !== null && left <= 0) return { status: 'over_cap', error: "You've reached today's limit. Try again tomorrow." };
+  if (source === 'export') {
+    if (!u.bytes) return { status: 'rejected', error: 'Backlogs are screenshots only.' };
+    const left = await backlogLeft(sql, userId);
+    if (left !== null && left <= 0) return { status: 'over_cap', error: `You've sent your ${BACKLOG_LIMIT} backlog screenshots.` };
+  } else {
+    const left = await remainingToday(sql, userId);
+    if (left !== null && left <= 0) return { status: 'over_cap', error: "You've reached today's limit. Try again tomorrow." };
+  }
 
   const url = u.url ? u.url.slice(0, 1000) : null;
   const note = [u.note?.trim(), url && !isInstagram(url) ? url : null].filter(Boolean).join('\n').slice(0, 1000) || null;
