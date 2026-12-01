@@ -21,7 +21,7 @@ export function Onboarding({ initial, onDone }: { initial: { first: string; last
       const at = location.trim() ? await geocode(location) : null;
       const r = await account.saveProfile({ first_name: first, last_name: last, location, ...(at ? { lat: at.lat, lng: at.lng } : {}) });
       if (r.location_found === false) {
-        setMsg(`Couldn't find "${location}". You can add it later in Settings.`);
+        setMsg(`Couldn't find "${location}". You can add it later in your Profile.`);
         setTimeout(onDone, 2500);
       } else onDone();
     } catch (err) {
@@ -49,7 +49,7 @@ export function Onboarding({ initial, onDone }: { initial: { first: string; last
         <label className="flex flex-col gap-xs">
           <span className="text-sm font-medium">Where do you live? <span className="font-normal text-[var(--fg-2)]">(recommended)</span></span>
           <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Town or zip, e.g. Santa Cruz, CA" autoComplete="address-level2" className={field} />
-          <span className="text-sm text-[var(--fg-2)]">Used to show how far places are, and to sort nearby from travel. Add more homes in Settings.</span>
+          <span className="text-sm text-[var(--fg-2)]">Used to show how far places are, and to sort nearby from travel. Add more homes in your Profile.</span>
         </label>
         {msg && <p role="status" className="text-sm">{msg}</p>}
         <button disabled={busy || !first.trim()} className="h-11 rounded-sm bg-[var(--fg)] text-base font-medium text-[var(--ground)] disabled:opacity-60">

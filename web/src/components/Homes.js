@@ -2,7 +2,8 @@ import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useEffect, useState } from 'react';
 import { account } from '../lib/api';
 import { geocode } from '../lib/geocode';
-export function Settings() {
+// Profile section: the homes that decide what counts as nearby, a road trip or far away.
+export function Homes() {
     const [me, setMe] = useState(null);
     const [label, setLabel] = useState('');
     const [address, setAddress] = useState('');

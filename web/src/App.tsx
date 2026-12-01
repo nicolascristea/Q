@@ -8,23 +8,21 @@ import { ShowingLine } from './components/ShowingLine';
 import { Onboarding } from './components/Onboarding';
 import { EventCalendar } from './components/EventCalendar';
 import { locateMissing } from './lib/geocode';
-import { AddButton, Avatar, HelpButton, initials, SettingsButton } from './components/TopBarIcons';
+import { AddButton, Avatar, HelpButton, GroupsButton, initials } from './components/TopBarIcons';
 import { TABS, type TabId } from './lib/tabs';
 import { SignIn } from './components/SignIn';
 import { ItemCard } from './components/ItemCard';
 import { ItemDetail } from './components/ItemDetail';
-import { Settings } from './components/Settings';
+import { Profile } from './components/Profile';
 import { Groups } from './components/Groups';
 import { Add } from './components/Add';
-import { SendToQ } from './components/SendToQ';
 import { Help } from './components/Help';
-import { Services } from './components/Services';
 import { Logo, LogoSpinner } from './components/Logo';
 import { PullToRefresh } from './components/PullToRefresh';
 import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
 
-type View = { kind: 'tab'; tab: TabId } | { kind: 'search'; q: string } | { kind: 'settings' } | { kind: 'add' } | { kind: 'help' };
+type View = { kind: 'tab'; tab: TabId } | { kind: 'search'; q: string } | { kind: 'groups' } | { kind: 'profile' } | { kind: 'add' } | { kind: 'help' };
 
 const fromShare = new URLSearchParams(window.location.search).has('share');
 
@@ -68,8 +66,10 @@ export default function App() {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  // The item lists (a tab or a search) get the search bar, tabs and filters; the top-menu pages (Add, Help, Groups, Profile) don't.
+  const listing = view.kind === 'tab' || view.kind === 'search';
   const load = useCallback(async () => {
-    if (!session || view.kind === 'settings' || view.kind === 'add' || view.kind === 'help') return;
+    if (!session || !listing) return;
     setError('');
     try {
       setData(view.kind === 'tab' ? await api.pile(view.tab, status) : await api.search(view.q));
@@ -77,7 +77,7 @@ export default function App() {
       setError((e as Error).message);
       setData(null);
     }
-  }, [session, view, status]);
+  }, [session, view, status, listing]);
   useEffect(() => { load(); }, [load]);
   // Places and events without a position get one from this browser, a few at a time, so the distance filter can use them.
   useEffect(() => {
@@ -176,25 +176,27 @@ export default function App() {
   // Pull down on a phone to fetch the list again, so catches filed since the page opened show up.
   const refresh = () => Promise.all([load(), groupsApi.list().then((r) => setGroups(r.groups)).catch(() => {})]);
   return (
-    <PullToRefresh onRefresh={refresh} enabled={(view.kind === 'tab' || view.kind === 'search') && !open}>
+    <PullToRefresh onRefresh={refresh} enabled={listing && !open}>
     <div className="mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl">
       <header className="flex flex-wrap items-center gap-md">
         <button onClick={() => setView({ kind: 'tab', tab: 'places' })} className="leading-none" aria-label="Q home"><Logo size={36} /></button>
-        <form className="order-last basis-full tablet:order-none tablet:basis-auto tablet:flex-1" role="search"
-          onSubmit={(e) => { e.preventDefault(); if (query.trim()) setView({ kind: 'search', q: query.trim() }); }}>
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search titles, places, tags, captions" aria-label="Search"
-            className="h-10 w-full rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]" />
-        </form>
+        {listing ? (
+          <form className="order-last basis-full tablet:order-none tablet:basis-auto tablet:flex-1" role="search"
+            onSubmit={(e) => { e.preventDefault(); if (query.trim()) setView({ kind: 'search', q: query.trim() }); }}>
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search titles, places, tags, captions" aria-label="Search"
+              className="h-10 w-full rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]" />
+          </form>
+        ) : <div className="hidden tablet:block tablet:flex-1" />}
         <div className="ml-auto flex items-center gap-xs tablet:ml-0">
           <AddButton onClick={() => setView({ kind: 'add' })} current={view.kind === 'add'} />
           <HelpButton onClick={() => setView({ kind: 'help' })} current={view.kind === 'help'} />
-          <SettingsButton onClick={() => setView({ kind: 'settings' })} current={view.kind === 'settings'} />
+          <GroupsButton onClick={() => setView({ kind: 'groups' })} current={view.kind === 'groups'} />
           <span className="ml-xs"><Avatar text={initials(me?.member.first_name, me?.member.last_name, me?.member.display_name || email)}
-            name={fullName} email={email} onSettings={() => setView({ kind: 'settings' })} onSignOut={() => supabase.auth.signOut()} /></span>
+            name={fullName} email={email} onProfile={() => setView({ kind: 'profile' })} onSignOut={() => supabase.auth.signOut()} /></span>
         </div>
       </header>
 
-      <nav aria-label="Tabs" className="-mx-md overflow-x-auto px-md">
+      {listing && <nav aria-label="Tabs" className="-mx-md overflow-x-auto px-md">
         <ul className="flex gap-lg whitespace-nowrap">
           {TABS.map((t) => {
             const active = view.kind === 'tab' && view.tab === t.id;
@@ -208,9 +210,9 @@ export default function App() {
             );
           })}
         </ul>
-      </nav>
+      </nav>}
 
-      {(view.kind === 'tab' || view.kind === 'search') && (
+      {listing && (
         // Same gap above the Showing line as below it (gap-xl here and in the page column).
         <div className="flex flex-col gap-xl">
           <div className="flex flex-wrap items-center gap-sm">
@@ -250,7 +252,9 @@ export default function App() {
       {error && <p role="alert" className="rounded-sm bg-[var(--panel)] p-md">{error}</p>}
 
       <main className="flex flex-col gap-xl">
-        {view.kind === 'settings' && <><Groups /><Settings /><Services /><SendToQ /></>}
+        {view.kind === 'groups' && <Groups />}
+        {view.kind === 'profile' && <Profile name={{ first: me?.member.first_name ?? '', last: me?.member.last_name ?? '' }} email={email}
+          onSaved={loadMe} onSignOut={() => supabase.auth.signOut()} />}
         {view.kind === 'add' && <Add fromShare={fromShare} />}
         {view.kind === 'help' && <Help />}
         {view.kind === 'search' && (

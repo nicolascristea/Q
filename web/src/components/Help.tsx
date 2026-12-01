@@ -6,6 +6,8 @@ import { GetShortcut } from './SendToQ';
 // iPhone uses the ready-made Send to Q Shortcut (one tap makes and copies its key); Android gets Q in its share sheet
 // (Web Share Target, once installed); anyone can email.
 export const EMAIL_IN = 'add@in.selflux.com';
+// Where Feedback & suggestions goes. Nick asked for this address to be shown.
+const FEEDBACK = 'selflux@gmail.com';
 
 const label = 'text-sm tracking-[0.08em] uppercase text-[var(--label)]';
 
@@ -65,6 +67,15 @@ export function Help() {
       </Faq>
 
       <p className="text-sm text-[var(--fg-2)]">You can send up to 30 a day. Sending the same screenshot twice won't add it twice.</p>
+
+      <div className="flex flex-col gap-sm border-t border-[var(--fg-2)]/40 pt-lg">
+        <h3 className={label}>Feedback &amp; suggestions</h3>
+        <p>Something not working, or an idea for <QMark />? We'd love to hear it.</p>
+        <a href={`mailto:${FEEDBACK}?subject=${encodeURIComponent('Q feedback')}`}
+          className="flex h-10 items-center self-start rounded-sm px-md font-medium ring-1 ring-[var(--fg)]">
+          Email {FEEDBACK}
+        </a>
+      </div>
     </section>
   );
 }

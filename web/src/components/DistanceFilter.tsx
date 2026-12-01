@@ -16,7 +16,7 @@ export function DistanceFilter({ homes, value, onChange, onHere }: {
       if (!navigator.geolocation) { setMsg('This browser can’t share your location.'); return; }
       navigator.geolocation.getCurrentPosition(
         (p) => { onHere({ lat: p.coords.latitude, lng: p.coords.longitude }); onChange({ ...value, origin: 'here' }); },
-        () => setMsg('Couldn’t get your location. Allow it in the browser, or add your zip or town as a home in Settings.'),
+        () => setMsg('Couldn’t get your location. Allow it in the browser, or add your zip or town as a home in your Profile.'),
         { maximumAge: 5 * 60_000, timeout: 10_000 },
       );
       return;
