@@ -16,10 +16,10 @@ export const TABS = [
 ] as const;
 export type TabId = (typeof TABS)[number]['id'];
 
-// "3 books to read", "1 place to visit", "2 things".
-export function countOf(n: number, tab?: TabId | null): string {
+// "3 places to visit", "1 done book to read", "2 things". `adj` slots in after the number.
+export function countOf(n: number, tab?: TabId | null, adj?: string): string {
   const t = tab ? TABS.find((x) => x.id === tab) : undefined;
-  return `${n} ${t ? (n === 1 ? t.one : t.many) : n === 1 ? 'thing' : 'things'}`;
+  return [n, adj, t ? (n === 1 ? t.one : t.many) : n === 1 ? 'thing' : 'things'].filter((x) => x !== undefined && x !== '').join(' ');
 }
 
 export const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

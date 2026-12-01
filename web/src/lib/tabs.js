@@ -14,9 +14,9 @@ export const TABS = [
     { id: 'articles', label: 'Articles', one: 'article to read', many: 'articles to read' },
     { id: 'content', label: 'Content', one: 'thing to check out', many: 'things to check out' },
 ];
-// "3 books to read", "1 place to visit", "2 things".
-export function countOf(n, tab) {
+// "3 places to visit", "1 done book to read", "2 things". `adj` slots in after the number.
+export function countOf(n, tab, adj) {
     const t = tab ? TABS.find((x) => x.id === tab) : undefined;
-    return `${n} ${t ? (n === 1 ? t.one : t.many) : n === 1 ? 'thing' : 'things'}`;
+    return [n, adj, t ? (n === 1 ? t.one : t.many) : n === 1 ? 'thing' : 'things'].filter((x) => x !== undefined && x !== '').join(' ');
 }
 export const sentence = (s) => s.charAt(0).toUpperCase() + s.slice(1);

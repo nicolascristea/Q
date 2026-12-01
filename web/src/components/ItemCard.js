@@ -9,11 +9,10 @@ export function shortPlace(item) {
 // Cards stay lean: status (where it matters), title, location, and who it's shared with.
 // Everything else (category, creator, tags, price) lives in the detail view.
 export function ItemCard({ item, onOpen }) {
-    // Show who else shared it; on your own shared items, just say where it went.
+    // Who else shared it with you. Nothing on things you shared yourself.
     const shared = item.shares?.find((s) => !s.mine);
-    const mineIn = !shared ? item.shares?.find((s) => s.mine) : undefined;
     const place = shortPlace(item);
-    return (_jsx("article", { className: `flex flex-col overflow-hidden rounded-sm bg-[var(--panel)] shadow-inset-subtle transition-opacity duration-200 ${item.status === 'done' ? 'opacity-60' : ''}`, children: _jsxs("button", { onClick: onOpen, className: "text-left", "aria-label": `Open ${item.title}`, children: [_jsxs("div", { className: "relative", children: [item.image_url ? (_jsx(CropImage, { src: item.image_url, className: "w-full" })) : (_jsx(Pattern, { tab: item.tab, kind: item.kind, title: item.title, className: "aspect-[2/1] w-full" })), shared && _jsxs(OnImage, { children: ["Shared by ", shared.by, " in ", shared.group] }), mineIn && _jsxs(OnImage, { children: ["Shared with ", mineIn.group] })] }), _jsxs("div", { className: "flex flex-col gap-xs p-md", children: [_jsx(Status, { item: item }), _jsx("h3", { className: `text-lg leading-6 font-medium ${item.status === 'done' ? 'line-through decoration-1' : ''}`, children: item.title }), place && _jsx("p", { className: "text-sm text-[var(--fg-2)]", children: place })] })] }) }));
+    return (_jsx("article", { className: `flex flex-col overflow-hidden rounded-sm bg-[var(--panel)] shadow-inset-subtle transition-opacity duration-200 ${item.status === 'done' ? 'opacity-60' : ''}`, children: _jsxs("button", { onClick: onOpen, className: "text-left", "aria-label": `Open ${item.title}`, children: [_jsxs("div", { className: "relative", children: [item.image_url ? (_jsx(CropImage, { src: item.image_url, className: "w-full" })) : (_jsx(Pattern, { tab: item.tab, kind: item.kind, title: item.title, className: "aspect-square w-full" })), shared && _jsxs(OnImage, { children: ["Shared by ", shared.by, " in ", shared.group] })] }), _jsxs("div", { className: "flex flex-col gap-xs p-md", children: [_jsx(Status, { item: item }), _jsx("h3", { className: `text-lg leading-6 font-medium ${item.status === 'done' ? 'line-through decoration-1' : ''}`, children: item.title }), place && _jsx("p", { className: "text-sm text-[var(--fg-2)]", children: place })] })] }) }));
 }
 // Who shared it, pinned top left on the picture. A dark frosted pill so it reads over any photo or pattern.
 export function OnImage({ children, big = false }) {

@@ -234,7 +234,7 @@ export default function App() {
           <div className="flex flex-col gap-sm">
             <div className="flex items-center justify-between gap-sm">
               <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}
-                status={view.kind === 'tab' ? status : null} onStatus={setStatus} count={countOf(items.length, tabId)} />
+                status={view.kind === 'tab' ? status : null} onStatus={setStatus} count={items.length} tab={view.kind === 'tab' ? tabId : null} />
               {view.kind === 'tab' && view.tab === 'events' && (
                 <div role="group" aria-label="Show events as" className="flex shrink-0 rounded-sm ring-1 ring-[var(--fg-2)]">
                   {(['list', 'calendar'] as const).map((v) => (

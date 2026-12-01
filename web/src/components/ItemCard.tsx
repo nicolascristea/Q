@@ -11,9 +11,8 @@ export function shortPlace(item: Item): string | null {
 // Cards stay lean: status (where it matters), title, location, and who it's shared with.
 // Everything else (category, creator, tags, price) lives in the detail view.
 export function ItemCard({ item, onOpen }: { item: Item; onOpen: () => void }) {
-  // Show who else shared it; on your own shared items, just say where it went.
+  // Who else shared it with you. Nothing on things you shared yourself.
   const shared = item.shares?.find((s) => !s.mine);
-  const mineIn = !shared ? item.shares?.find((s) => s.mine) : undefined;
   const place = shortPlace(item);
   return (
     <article className={`flex flex-col overflow-hidden rounded-sm bg-[var(--panel)] shadow-inset-subtle transition-opacity duration-200 ${item.status === 'done' ? 'opacity-60' : ''}`}>
@@ -22,10 +21,9 @@ export function ItemCard({ item, onOpen }: { item: Item; onOpen: () => void }) {
           {item.image_url ? (
             <CropImage src={item.image_url} className="w-full" />
           ) : (
-            <Pattern tab={item.tab} kind={item.kind} title={item.title} className="aspect-[2/1] w-full" />
+            <Pattern tab={item.tab} kind={item.kind} title={item.title} className="aspect-square w-full" />
           )}
           {shared && <OnImage>Shared by {shared.by} in {shared.group}</OnImage>}
-          {mineIn && <OnImage>Shared with {mineIn.group}</OnImage>}
         </div>
         <div className="flex flex-col gap-xs p-md">
           <Status item={item} />
