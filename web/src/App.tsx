@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
 import { api, account, groups as groupsApi, type Home, type Me, type Item, type PileResponse } from './lib/api';
-import { facetLabel, facets, UNTYPED, inSources, SORTS, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
+import { facetLabel, facets, TOPIC_TABS, UNTYPED, inSources, SORTS, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
 import { FilterMenu } from './components/FilterMenu';
 import { ShowingLine } from './components/ShowingLine';
 import { Popover } from './components/Popover';
@@ -13,7 +13,8 @@ import { BottomNav } from './components/BottomNav';
 import { AddSheet } from './components/AddSheet';
 import { BacklogToast } from './components/BacklogToast';
 import { Avatar, HelpButton, GroupsButton, initials } from './components/TopBarIcons';
-import { countOf, sentence, TABS, type TabId } from './lib/tabs';
+import { countOf, orderTabs, sentence, TABS, type TabId } from './lib/tabs';
+import { TabOrder, pencil } from './components/TabOrder';
 import { SignIn } from './components/SignIn';
 import { ItemCard } from './components/ItemCard';
 import { ItemDetail } from './components/ItemDetail';
@@ -26,6 +27,7 @@ import { CardSkeletons, Message, Skeleton, ghost, solid } from './components/ui'
 import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
 import { countryOf } from './lib/country';
+import { when } from './lib/when';
 import { current, HOME, push, readHash, replace, samePage, type Loc, type Page } from './lib/nav';
 
 // Distance only means something for things you go to.
@@ -72,6 +74,16 @@ export default function App() {
   const [version, setVersion] = useState(0);
   const [homes, setHomes] = useState<Home[]>([]);
   const [me, setMe] = useState<Me | null>(null);
+  // Your own tab order: saved on your account, with a copy in this browser so it shows before /me answers.
+  const [tabOrder, setTabOrder] = useState<string[] | null>(() => { try { return JSON.parse(localStorage.getItem('q-tab-order') ?? 'null'); } catch { return null; } });
+  const [ordering, setOrdering] = useState(false);
+  const [showPast, setShowPast] = useState(false);
+  const tabs = orderTabs(tabOrder);
+  const saveTabOrder = (order: string[]) => {
+    setTabOrder(order); setOrdering(false);
+    try { localStorage.setItem('q-tab-order', JSON.stringify(order)); } catch { /* private mode */ }
+    account.setTabOrder(order).catch(() => { /* kept in this browser; the account copy catches up next save */ });
+  };
   const [here, setHere] = useState<Point | null>(null);
   const [distance, setDistance] = useState(loadDistance);
   const updateDistance = (d: DistancePrefs) => { setDistance(d); saveDistance(d); };
@@ -182,7 +194,7 @@ export default function App() {
   useEffect(() => { if (session) groupsApi.list().then((r) => setGroups(r.groups)).catch(() => setGroups([])); }, [session, view.kind]);
 
   const loadMe = useCallback(() => {
-    if (session) account.me().then((m) => { setMe(m); setHomes(m.homes); }).catch(() => setHomes([]));
+    if (session) account.me().then((m) => { setMe(m); setHomes(m.homes); if (m.member?.tab_order?.length) setTabOrder(m.member.tab_order); }).catch(() => setHomes([]));
   }, [session]);
   useEffect(() => { loadMe(); }, [loadMe, view.kind]);
 
@@ -287,12 +299,15 @@ export default function App() {
   const inScope = activeTypes.length ? nearby.filter((i) => facets(i, tabId).some((f) => activeTypes.includes(f))) : nearby;
   const sorted = sortItems(inScope, prefs.sort);
   // Done and skipped things leave your own lists (they live in Account › Activity); search still finds them.
-  const items = sorted.filter((i) => i.status === 'to_do');
+  const toDo = sorted.filter((i) => i.status === 'to_do');
+  // Events that have already happened are hidden unless you ask for them (the toggle under the list/calendar switch).
+  const pastCount = tabId === 'events' ? toDo.filter((i) => when(i) === 'past').length : 0;
+  const items = tabId === 'events' && !showPast ? toDo.filter((i) => when(i) !== 'past') : toDo;
   // Search results: your Qs and sort apply, the tab's type and distance filters don't.
   const results = sortItems((found?.items ?? []).filter((i) => inSources(i, sources)), prefs.sort);
   // Pull down on a phone to fetch the list again, so catches filed since the page opened show up.
   // Clear every filter on this list: all types, any distance, every Q.
-  const showEverything = () => { setPickedTypes([]); if (near) updateDistance({ ...distance, radius: null }); updatePrefs({ ...prefs, sources: [] }); };
+  const showEverything = () => { setPickedTypes([]); setShowPast(true); if (near) updateDistance({ ...distance, radius: null }); updatePrefs({ ...prefs, sources: [] }); };
   const refresh = () => Promise.all([load(), groupsApi.list().then((r) => setGroups(r.groups)).catch(() => {})]);
   return (
     <>
@@ -312,7 +327,7 @@ export default function App() {
         // Help on the left, the Q in the middle (home), Shared Qs and you on the right.
         <header className="grid grid-cols-[1fr_auto_1fr] items-center">
           <span className="justify-self-start"><HelpButton onClick={() => goPage({ kind: 'help' })} current={false} /></span>
-          <button onClick={() => goTab('places')} className="leading-none" aria-label="Q home"><Logo size={36} /></button>
+          <button onClick={() => goTab(tabs[0].id)} className="leading-none" aria-label="Q home"><Logo size={36} /></button>
           <span className="flex items-center gap-xs justify-self-end">
             <GroupsButton onClick={() => goPage({ kind: 'groups' })} current={false} />
             <span className="ml-xs"><Avatar text={initials(me?.member.first_name, me?.member.last_name, me?.member.display_name || email)}
@@ -322,8 +337,8 @@ export default function App() {
       )}
 
       {listing && <nav aria-label="Tabs" className="-mx-md overflow-x-auto px-md">
-        <ul className="flex gap-lg whitespace-nowrap">
-          {TABS.map((t) => {
+        <ul className="flex items-start gap-lg whitespace-nowrap">
+          {tabs.map((t) => {
             const active = tabId === t.id;
             return (
               <li key={t.id}>
@@ -334,8 +349,13 @@ export default function App() {
               </li>
             );
           })}
+          <li>
+            <button onClick={() => setOrdering(true)} aria-label="Change the order of the tabs" title="Order tabs"
+              className="flex h-7 w-7 items-center justify-center text-[var(--fg-2)] transition-colors duration-200 hover:text-[var(--fg)]">{pencil}</button>
+          </li>
         </ul>
       </nav>}
+      {ordering && <TabOrder order={tabs.map((t) => t.id)} onSave={saveTabOrder} onClose={() => setOrdering(false)} />}
       </div>
 
       {listing && (
@@ -344,7 +364,7 @@ export default function App() {
           {/* Every tab has the type filter, even before it has anything in it. */}
           <div className="flex flex-wrap items-center gap-sm py-md">
             <div className="seg">
-              <FilterMenu types={types} heading={tabId === 'products' ? 'Topic' : 'Type'} picked={pickedTypes.includes('-') ? ['-'] : activeTypes} onChange={setPickedTypes} />
+              <FilterMenu types={types} heading={tabId && TOPIC_TABS.includes(tabId) ? 'Topic' : 'Type'} picked={pickedTypes.includes('-') ? ['-'] : activeTypes} onChange={setPickedTypes} />
               {near && <DistanceFilter homes={homes} value={distance} onChange={updateDistance} onHere={setHere} />}
             </div>
           </div>
@@ -366,21 +386,32 @@ export default function App() {
                 </button>
               ))}
             </Popover>
-              {tabId === 'events' && (
-                <div role="group" aria-label="Show events as" className="flex shrink-0 rounded-sm ring-1 ring-[var(--fg-2)]">
-                  {(['list', 'calendar'] as const).map((v) => (
-                    <button key={v} onClick={() => pickEventView(v)} aria-pressed={eventView === v} aria-label={v === 'list' ? 'List' : 'Calendar'} title={v === 'list' ? 'List' : 'Calendar'}
-                      className={`flex h-8 w-8 items-center justify-center rounded-sm ${eventView === v ? 'bg-[var(--fg)] text-[var(--ground)]' : 'hover:bg-[var(--panel)]'}`}>
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                        {v === 'list'
-                          ? <><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="0.6" fill="currentColor" /><circle cx="4.5" cy="12" r="0.6" fill="currentColor" /><circle cx="4.5" cy="18" r="0.6" fill="currentColor" /></>
-                          : <><rect x="3.5" y="5" width="17" height="15.5" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>}
-                      </svg>
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
+            {/* Events: list or calendar, centered on its own line just above the content. */}
+            {tabId === 'events' && (
+              <div className="flex justify-center pt-sm">
+                  <div role="group" aria-label="Show events as" className="flex shrink-0 rounded-sm ring-1 ring-[var(--fg-2)]">
+                    {(['list', 'calendar'] as const).map((v) => (
+                      <button key={v} onClick={() => pickEventView(v)} aria-pressed={eventView === v} aria-label={v === 'list' ? 'List' : 'Calendar'} title={v === 'list' ? 'List' : 'Calendar'}
+                        className={`flex h-8 w-8 items-center justify-center rounded-sm ${eventView === v ? 'bg-[var(--fg)] text-[var(--ground)]' : 'hover:bg-[var(--panel)]'}`}>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          {v === 'list'
+                            ? <><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="0.6" fill="currentColor" /><circle cx="4.5" cy="12" r="0.6" fill="currentColor" /><circle cx="4.5" cy="18" r="0.6" fill="currentColor" /></>
+                            : <><rect x="3.5" y="5" width="17" height="15.5" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>}
+                        </svg>
+                      </button>
+                    ))}
+                  </div>
+              </div>
+            )}
+            {tabId === 'events' && pastCount > 0 && (
+              <div className="flex justify-center">
+                <button onClick={() => setShowPast((v) => !v)} aria-pressed={showPast}
+                  className="flex h-9 items-center gap-xs rounded-full px-md text-sm font-medium text-[var(--fg-2)] ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)] hover:text-[var(--fg)]">
+                  {showPast ? `Hide ${pastCount} past` : `Show ${pastCount} past`}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -439,7 +470,7 @@ export default function App() {
           ) : (
             <>
               <h2 className="text-[32px] font-light tracking-[-1px]">{countOf(results.length)} matching “{searchQ}”</h2>
-              {TABS.filter((t) => results.some((i) => i.tab === t.id)).map((t) => (
+              {tabs.filter((t) => results.some((i) => i.tab === t.id)).map((t) => (
                 <section key={t.id} className="flex flex-col gap-md">
                   <h3 className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">{sentence(t.many)}</h3>
                   {grid(results.filter((i) => i.tab === t.id))}

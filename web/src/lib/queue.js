@@ -1,7 +1,8 @@
 export const SORTS = [
-    { id: 'date', label: 'Newest first' },
+    { id: 'date', label: 'Newest' },
+    { id: 'oldest', label: 'Oldest' },
     { id: 'alpha', label: 'A to Z' },
-    { id: 'added_by', label: 'Added by' },
+    { id: 'added_by', label: 'From' },
 ];
 // Who put this in front of you: you, if it's in your own pile and nobody else shared it, else the first other sharer.
 export function addedBy(item) {
@@ -23,6 +24,8 @@ export function sortItems(items, sort) {
     const copy = [...items];
     if (sort === 'alpha')
         return copy.sort(byTitle);
+    if (sort === 'oldest')
+        return copy.sort((a, b) => byDate(b, a));
     if (sort === 'added_by') {
         return copy.sort((a, b) => {
             const [x, y] = [addedBy(a), addedBy(b)];
@@ -64,9 +67,11 @@ export function facetLabel(t) {
 }
 // Things the daily run gave no type (or, in Products, no topic) still get a row in the filter, so they can be shown or hidden too.
 export const UNTYPED = '_other';
-// What a tab's chips filter on: topics for products, the item's type everywhere else.
+// Tabs that filter on topic (what it's about) rather than type.
+export const TOPIC_TABS = ['products', 'apps', 'tips'];
+// What a tab's chips filter on: topics for products, apps and tips, the item's type everywhere else.
 export function facets(item, tab) {
-    if (tab === 'products')
+    if (tab && TOPIC_TABS.includes(tab))
         return item.topics?.length ? item.topics : [UNTYPED];
     return item.subtype ? [item.subtype] : [UNTYPED];
 }
