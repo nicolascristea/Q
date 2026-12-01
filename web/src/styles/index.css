@@ -107,7 +107,12 @@ body {
 .seg button:focus-visible, .seg select:focus-visible { outline-offset: -3px; border-radius: 9999px; }
 .menu-inverse .text-\[var\(--fg-2\)\], .menu-inverse .text-\[var\(--label\)\] { color: inherit; opacity: .75; }
 .menu-inverse button:hover { background: rgba(0,0,0,.06); }
-:focus-visible { outline: 2px solid var(--label); outline-offset: 2px; }
+/* Focus rings are for the keyboard only. In @layer base so a field's outline-none still wins,
+   and hidden after a tap or click (data-input is set in main.tsx), where iOS would otherwise
+   ring every field and sheet in the tab's label colour. */
+@layer base { :focus-visible { outline: 2px solid var(--label); outline-offset: 2px; } }
+html { -webkit-tap-highlight-color: transparent; }
+html[data-input="pointer"] :focus-visible { outline: none; }
 
 /* Item detail: a full-screen sheet that slides up on phones, a centred card on larger screens. */
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
