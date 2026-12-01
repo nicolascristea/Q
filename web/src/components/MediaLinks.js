@@ -1,7 +1,7 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useMemo } from 'react';
 import { loadServices, mediaLinks } from '../lib/services';
-// Watch / Listen / Read: where to find this item, from the services chosen in Settings.
+// Watch / Listen / Read: where to find this item, from the services chosen in Profile.
 export function MediaLinks({ item }) {
     const section = useMemo(() => mediaLinks(item, loadServices()), [item]);
     if (!section || section.links.length === 0)

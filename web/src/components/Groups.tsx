@@ -5,7 +5,7 @@ const label = 'text-sm tracking-[0.08em] uppercase text-[var(--label)]';
 const field = 'h-10 min-w-0 flex-1 rounded-sm bg-[var(--ground)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]';
 const quiet = 'text-sm text-[var(--fg-2)] underline underline-offset-4';
 
-// Settings section: your groups, who's in them, and (for the owner) inviting and removing people.
+// Groups page: your groups, who's in them, and (for the owner) inviting and removing people.
 export function Groups() {
   const [list, setList] = useState<Group[] | null>(null);
   const [msg, setMsg] = useState('');

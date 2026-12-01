@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { Item } from '../lib/api';
 import { loadServices, mediaLinks } from '../lib/services';
 
-// Watch / Listen / Read: where to find this item, from the services chosen in Settings.
+// Watch / Listen / Read: where to find this item, from the services chosen in Profile.
 export function MediaLinks({ item }: { item: Item }) {
   const section = useMemo(() => mediaLinks(item, loadServices()), [item]);
   if (!section || section.links.length === 0) return null;
