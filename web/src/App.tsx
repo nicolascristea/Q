@@ -101,6 +101,11 @@ export default function App() {
   });
   const pickEventView = (v: 'list' | 'calendar') => { setEventView(v); try { localStorage.setItem('q-event-view', v); } catch { /* private mode */ } };
   const updatePrefs = (p: { sources: Sources; sort: Sort }) => { setPrefs(p); savePrefs(p); };
+  // Travel opens on Recommended (road trips, then far away by country). Picking any other sort lays it out flat in that order.
+  const [travelSort, setTravelSort] = useState<'recommended' | Sort>(() => {
+    try { const v = localStorage.getItem('q-travel-sort'); return v && SORTS.some((o) => o.id === v) ? v as Sort : 'recommended'; } catch { return 'recommended'; }
+  });
+  const pickTravelSort = (v: 'recommended' | Sort) => { setTravelSort(v); try { localStorage.setItem('q-travel-sort', v); } catch { /* private mode */ } };
 
   // Every screen, detail, search and the Add sheet is a step in the browser history, so Back stays inside Q.
   const loc: Loc = { page: view, open, search: searchQ, adding: !!adding };
@@ -312,7 +317,11 @@ export default function App() {
   const activeCountries = pickedCountries.filter((c) => countryCounts.has(c));
   const inScope = onTravel && pickedCountries.includes('-') ? []
     : onTravel && activeCountries.length ? typed.filter((i) => activeCountries.includes(countryOf(i) ?? ELSEWHERE)) : typed;
-  const sorted = sortItems(inScope, prefs.sort);
+  const sortOptions: { id: 'recommended' | Sort; label: string }[] = onTravel ? [{ id: 'recommended', label: 'Recommended' }, ...SORTS] : SORTS;
+  const sortNow = onTravel ? travelSort : prefs.sort;
+  const pickSort = (v: 'recommended' | Sort) => { if (onTravel) pickTravelSort(v); else updatePrefs({ ...prefs, sort: v as Sort }); };
+  const sort = onTravel ? (travelSort === 'recommended' ? 'date' : travelSort) : prefs.sort;
+  const sorted = sortItems(inScope, sort);
   // Done and skipped things leave your own lists (they live in Account › Activity); search still finds them.
   const toDo = sorted.filter((i) => i.status === 'to_do');
   // Events that have already happened are hidden unless you ask for them (the toggle under the list/calendar switch).
@@ -389,20 +398,21 @@ export default function App() {
             <div className={`menu-row ${loading || error ? 'invisible' : ''}`}>
               <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}
                 count={items.length} tab={tabId} />
-            <Popover label="Sort" align="right" trigger={(open, toggle) => (
+            {/* The calendar is always in date order, so it has no sort. */}
+            {!(tabId === 'events' && eventView === 'calendar') && <Popover label="Sort" align="right" trigger={(open, toggle) => (
               <button onClick={toggle} aria-expanded={open} aria-haspopup="true" className="flex h-8 shrink-0 items-center gap-xs text-sm font-medium">
-                {SORTS.find((o) => o.id === prefs.sort)?.label}
+                {sortOptions.find((o) => o.id === sortNow)?.label}
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5l3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
               </button>
             )}>
-              {(close) => SORTS.map((o) => (
-                <button key={o.id} onClick={() => { updatePrefs({ ...prefs, sort: o.id as Sort }); close(); }} aria-pressed={o.id === prefs.sort}
+              {(close) => sortOptions.map((o) => (
+                <button key={o.id} onClick={() => { pickSort(o.id); close(); }} aria-pressed={o.id === sortNow}
                   className="flex h-11 items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]">
                   {o.label}
-                  {o.id === prefs.sort && <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true" className="text-[var(--label)]"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+                  {o.id === sortNow && <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true" className="text-[var(--label)]"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
                 </button>
               ))}
-            </Popover>
+            </Popover>}
             </div>
             {/* Events: list or calendar, centered on its own line just above the content. */}
             {tabId === 'events' && (
@@ -456,7 +466,7 @@ export default function App() {
                   action={<button onClick={() => openAdd({ x: window.innerWidth / 2 - 62, y: window.innerHeight - 58 })} className={solid}>Add something</button>}>
                   Paste a link or a screenshot, and Q works out what it is.
                 </Message>)
-            : view.tab === 'travel' ? travel(items)
+            : view.tab === 'travel' && travelSort === 'recommended' ? travel(items)
             : view.tab === 'events' && eventView === 'calendar' ? <EventCalendar items={items} onOpen={openItem} />
             : grid(items)
         )}
