@@ -1,14 +1,9 @@
 import { useEffect, useState } from 'react';
 import { account, groups as groupsApi, type Group } from '../lib/api';
 
-import { group, row, rule, heading } from './Profile';
+import { group, row, rule, heading, note, ghost, tick, Message, Skeleton, rowAction } from './ui';
 
-const note = 'px-lg pt-xs text-sm leading-relaxed text-[var(--fg-2)]';
-const pill = 'h-10 shrink-0 rounded-full px-md text-sm font-medium';
-const ghost = `${pill} ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)]`;
-const solid = `${pill} bg-[var(--fg)] text-[var(--ground)]`;
 const input = 'h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-[var(--fg-2)]';
-const tick = <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true" className="shrink-0 text-[var(--label)]"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
 // Shared Qs: the Qs you keep with other people, who's in them, and (for the owner) inviting and removing people.
 // Same grouped rows and checks as Account.
@@ -60,8 +55,8 @@ export function Groups() {
         </div>
       )}
 
-      {list === null && !msg && <p className="text-[var(--fg-2)]">Loading…</p>}
-      {list && list.length === 0 && <p className="text-[var(--fg-2)]">You're not in a shared Q yet. Start one below for your family or friends.</p>}
+      {list === null && !msg && <div role="status" aria-label="Loading" className={group}>{[0, 1, 2].map((i) => <div key={i} className={`${row} ${i ? rule : ''}`}><Skeleton className="h-4 w-2/5" /><Skeleton className="h-4 w-12" /></div>)}</div>}
+      {list && list.length === 0 && <Message seed="shared-qs" title="No shared Qs yet">Start one below for your family or friends, then invite them.</Message>}
 
       {list?.map((g) => {
         const owner = g.role === 'owner';
@@ -78,8 +73,8 @@ export function Groups() {
                   <li key={m.user_id} className={`${row} ${i ? rule : ''}`}>
                     <span className="min-w-0 truncate">{m.name}{(m.me || m.role === 'owner') && <span className="text-[var(--fg-2)]"> · {[m.me && 'you', m.role === 'owner' && 'owner'].filter(Boolean).join(', ')}</span>}</span>
                     {owner && m.role !== 'owner' && (
-                      <button className={confirming === key ? solid : ghost} onClick={twoTap(key, () => run(() => groupsApi.remove(g.id, m.user_id), `Removed ${m.name} from ${g.name}.`))}>
-                        {confirming === key ? 'Remove' : 'Remove…'}
+                      <button className={rowAction} onClick={twoTap(key, () => run(() => groupsApi.remove(g.id, m.user_id), `Removed ${m.name} from ${g.name}.`))}>
+                        {confirming === key ? 'Tap to remove' : 'Remove'}
                       </button>
                     )}
                   </li>
@@ -88,12 +83,12 @@ export function Groups() {
               {g.invited?.map((e) => (
                 <li key={e} className={`${row} ${rule}`}>
                   <span className="min-w-0 truncate text-[var(--fg-2)]">{e} · invited</span>
-                  <button className={ghost} onClick={() => run(() => groupsApi.uninvite(g.id, e))}>Cancel</button>
+                  <button className={rowAction} onClick={() => run(() => groupsApi.uninvite(g.id, e))}>Cancel</button>
                 </li>
               ))}
               <li className={rule}>
                 {owner ? (
-                  <form className={`${row} pr-[8px]`} onSubmit={(ev) => {
+                  <form className={`${row} `} onSubmit={(ev) => {
                     ev.preventDefault();
                     const email = (emails[g.id] ?? '').trim();
                     if (!email) return;
@@ -106,7 +101,7 @@ export function Groups() {
                   }}>
                     <input id={`invite-${g.id}`} aria-label={`Invite friends to ${g.name}`} type="email" inputMode="email" autoComplete="off" value={emails[g.id] ?? ''}
                       onChange={(ev) => setEmails({ ...emails, [g.id]: ev.target.value })} placeholder="Invite by email" className={input} />
-                    <button className={solid}>Invite</button>
+                    <button className={rowAction}>Invite</button>
                   </form>
                 ) : (
                   <button className={`${row} w-full text-left text-[var(--fg-2)]`} onClick={twoTap(`leave:${g.id}`, () => run(() => groupsApi.leave(g.id), `You left ${g.name}.`))}>
@@ -121,12 +116,12 @@ export function Groups() {
 
       <div className="flex flex-col gap-sm">
         <h3 className={heading}>Start a shared Q</h3>
-        <form className={`${group} ${row} flex-row pr-[8px]`} onSubmit={(ev) => {
+        <form className={`${group} ${row} flex-row`} onSubmit={(ev) => {
           ev.preventDefault();
           if (newName.trim()) run(async () => { await groupsApi.create(newName.trim()); setNewName(''); }, `Started ${newName.trim()}. Invite friends to it above.`);
         }}>
           <input id="new-group" aria-label="Name" value={newName} onChange={(ev) => setNewName(ev.target.value)} placeholder="Ski crew Q" className={input} />
-          <button className={solid}>Start</button>
+          <button className={rowAction}>Start</button>
         </form>
         <p className={note}>The people you invite get their own Q too. Q doesn't send emails, so tell them yourself.</p>
       </div>

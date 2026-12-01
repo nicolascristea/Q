@@ -4,6 +4,8 @@ import { OnImage, Status } from './ItemCard';
 import { CropImage } from './CropImage';
 import { KINDS } from '../lib/kinds';
 import { Pattern } from './Pattern';
+import { Message, Skeleton, ghost, solid, tick } from './ui';
+import { Popover } from './Popover';
 import { loadServices, mediaLinks } from '../lib/services';
 
 // A phone-first sheet: picture, the essentials, one main action, then links, sharing, where it was seen and details.
@@ -13,6 +15,8 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
   const [error, setError] = useState('');
   const [tagDraft, setTagDraft] = useState('');
   const [addingTag, setAddingTag] = useState(false);
+  // Done is final, so the first tap asks once more.
+  const [confirmDone, setConfirmDone] = useState(false);
   const [groups, setGroups] = useState<Group[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -20,8 +24,20 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
   useEffect(() => { api.item(id).then(setData).catch((e) => setError(e.message)); }, [id]);
   useEffect(() => { groupsApi.list().then((r) => setGroups(r.groups)).catch(() => setGroups([])); }, []);
 
+  // Run a change, then reload the thing.
   async function act(fn: () => Promise<unknown>) {
     try { await fn(); setData(await api.item(id)); onChanged(); } catch (e) { setError((e as Error).message); }
+  }
+  // Tags: typed ones are saved on Enter, on the tick, or when you tap away. Commas make several at once.
+  // A failed save keeps what you typed and says why, next to the tags.
+  const [tagError, setTagError] = useState('');
+  async function saveTags() {
+    if (!item) return;
+    const fresh = tagDraft.split(',').map((t) => t.trim().toLowerCase()).filter((t) => t && !item.tags.includes(t));
+    if (fresh.length === 0) { setTagDraft(''); setAddingTag(false); return; }
+    setTagError('');
+    try { await api.setTags(item.id, [...item.tags, ...fresh]); setData(await api.item(id)); onChanged(); setTagDraft(''); setAddingTag(false); }
+    catch (e) { setTagError(`Couldn't save that tag: ${(e as Error).message}`); }
   }
   const close = () => dialog.current?.close();
   const item = data?.item;
@@ -52,13 +68,24 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
         {hero
           ? <div className="flex aspect-[4/3] items-center overflow-hidden bg-[var(--panel)]"><CropImage src={hero} alt="" className="w-full" /></div>
           : item ? <Pattern tab={item.tab} kind={item.kind} title={item.title} className="aspect-[4/3] w-full" />
-          : <div className="aspect-[4/3] bg-[var(--panel)]" />}
+          : <Skeleton className="aspect-[4/3] w-full rounded-none" />}
         {sharedBy.length > 0 && <OnImage big>Shared by {sharedBy.map((s) => s.by).join(', ')} in {sharedBy[0].group}</OnImage>}
       </div>
 
       <div className="flex flex-col gap-xl px-lg pt-lg pb-[calc(30px+env(safe-area-inset-bottom))]">
-        {error && <p role="alert" className="rounded-sm bg-[var(--panel)] p-md text-sm">{error}</p>}
-        {!item && !error && <p className="text-[var(--fg-2)]">Loading…</p>}
+        {error && !item && (
+          <Message role="alert" seed={id} title="Couldn't open this"
+            action={<div className="flex gap-sm"><button onClick={() => { setError(''); api.item(id).then(setData).catch((e) => setError(e.message)); }} className={ghost}>Try again</button><button onClick={close} className={solid}>Close</button></div>}>
+            {navigator.onLine ? error : "You're offline. Check your connection, then try again."}
+          </Message>
+        )}
+        {error && item && <p role="alert" className="rounded-[18px] bg-[var(--panel)] px-lg py-md text-sm">{error}</p>}
+        {!item && !error && (
+          <div role="status" aria-label="Loading" className="flex flex-col gap-md">
+            <Skeleton className="h-4 w-24" /><Skeleton className="h-9 w-4/5" /><Skeleton className="h-5 w-1/2" />
+            <Skeleton className="mt-sm h-12 w-full rounded-full" />
+          </div>
+        )}
         {item && (
           <>
             <header className="flex flex-col gap-sm">
@@ -82,7 +109,8 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                 {!item.saved && <button onClick={() => act(() => api.save(item.id))} className={`${primary} flex-1`}>Add to your Q</button>}
                 {item.status === 'done'
                   ? <p className="flex h-12 flex-1 items-center justify-center gap-xs rounded-full bg-[var(--panel)] font-medium text-[var(--fg-2)]">✓ You did this</p>
-                  : <button onClick={() => act(() => api.setStatus(item.id, 'done'))} className={`flex-1 ${item.saved ? primary : secondary}`}>Mark done</button>}
+                  : <button onClick={() => (confirmDone ? act(() => api.setStatus(item.id, 'done')) : setConfirmDone(true))} onBlur={() => setConfirmDone(false)}
+                      className={`flex-1 ${item.saved || confirmDone ? primary : secondary}`}>{confirmDone ? 'Tap again: done is for good' : 'Mark done'}</button>}
               </div>
             )}
 
@@ -106,17 +134,19 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
               </Section>
             )}
 
-            {/* One chip per group you're in; tap any number of them. Each one is its own share, so a thing can sit in several groups. */}
+            {/* One row per shared Q you're in, ticked when the thing is already in it (shared by you or anyone).
+                Any number can be ticked; you can untick only your own share. */}
             {groups.length > 0 && (
-              <Section title="Add to a shared Q">
-                {/* People, not links: each group is a row with its members' faces and a tick. Any number can be ticked. */}
+              <Section title="Shared with">
                 <ul className="flex flex-col">
                   {groups.map((g, i) => {
-                    const on = !!item.shares?.some((s) => s.group_id === g.id && s.mine);
+                    const mine = !!item.shares?.some((s) => s.group_id === g.id && s.mine);
+                    const others = !!item.shares?.some((s) => s.group_id === g.id && !s.mine);
+                    const on = mine || others;
                     const names = g.members.filter((m) => !m.me).map((m) => m.name.split(' ')[0]);
                     return (
                       <li key={g.id} className={i > 0 ? 'border-t border-[var(--panel)]' : ''}>
-                        <button role="checkbox" aria-checked={on} onClick={() => act(() => on ? api.unshare(item.id, g.id) : api.share(item.id, g.id))}
+                        <button role="checkbox" aria-checked={on} disabled={others && !mine} onClick={() => act(() => mine ? api.unshare(item.id, g.id) : api.share(item.id, g.id))}
                           className="flex min-h-[56px] w-full items-center justify-between gap-md py-sm text-left">
                           <span className="flex min-w-0 flex-col">
                             <span className="font-medium">{g.name}</span>
@@ -153,14 +183,24 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
             )}
 
             <Section title="Type">
-              <label className="relative flex h-12 items-center rounded-md bg-[var(--panel)] px-md shadow-inset-subtle">
-                <span className="sr-only">Type</span>
-                <select value={item.kind} onChange={(e) => act(() => api.setKind(item.id, e.target.value))}
-                  className="h-full w-full appearance-none bg-transparent pr-xl outline-none">
-                  {KINDS.map((k) => <option key={k.id} value={k.id}>{k.label} · {k.tab}</option>)}
-                </select>
-                <svg width="14" height="14" viewBox="0 0 12 12" fill="none" aria-hidden="true" className="pointer-events-none absolute right-md text-[var(--fg-2)]"><path d="M3 4.5l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
-              </label>
+              {/* The same full-width pill and hanging menu as the list filters. */}
+              <div className="seg">
+                <Popover label="Type" trigger={(open, toggle) => (
+                  <button onClick={toggle} aria-expanded={open} aria-haspopup="true" className="flex h-12 items-center gap-xs px-lg font-medium">
+                    {KINDS.find((k) => k.id === item.kind)?.label ?? item.kind}
+                    <span className="font-normal text-[var(--fg-2)]">· {KINDS.find((k) => k.id === item.kind)?.tab}</span>
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5l3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+                  </button>
+                )}>
+                  {(close) => KINDS.map((k) => (
+                    <button key={k.id} onClick={() => { close(); if (k.id !== item.kind) act(() => api.setKind(item.id, k.id)); }} aria-pressed={k.id === item.kind}
+                      className="flex h-11 shrink-0 items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]">
+                      <span>{k.label} <span className="text-sm text-[var(--fg-2)]">{k.tab}</span></span>
+                      {k.id === item.kind && tick}
+                    </button>
+                  ))}
+                </Popover>
+              </div>
             </Section>
 
             <Section title="Tags">
@@ -177,19 +217,23 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                   ))}
                   {addingTag && (
                     <li>
-                      <form onSubmit={(e) => { e.preventDefault(); if (tagDraft.trim()) act(() => api.setTags(item.id, [...item.tags, tagDraft])).then(() => { setTagDraft(''); setAddingTag(false); }); }}>
-                        <input autoFocus value={tagDraft} onChange={(e) => setTagDraft(e.target.value)} onBlur={() => { if (!tagDraft.trim()) setAddingTag(false); }}
+                      <form onSubmit={(e) => { e.preventDefault(); saveTags(); }}>
+                        <input autoFocus value={tagDraft} onChange={(e) => setTagDraft(e.target.value)} onBlur={saveTags} autoCapitalize="none"
                           placeholder="New tag" aria-label="New tag" enterKeyHint="done"
                           className="h-8 w-[140px] rounded-full bg-transparent px-md text-sm ring-1 ring-[var(--label)] outline-none placeholder:text-[var(--fg-2)]" />
                       </form>
                     </li>
                   )}
                 </ul>
-                <button onClick={() => setAddingTag(true)} aria-label="Add a tag"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-1 ring-[var(--fg-2)] transition-colors duration-200 hover:bg-[var(--panel)]">
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+                {/* + opens the field; while it's open the same button saves. onMouseDown stops the field blurring first. */}
+                <button onMouseDown={(e) => e.preventDefault()} onClick={() => (addingTag ? saveTags() : setAddingTag(true))} aria-label={addingTag ? 'Save tag' : 'Add a tag'}
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ${addingTag ? 'bg-[var(--fg)] text-[var(--ground)]' : 'ring-1 ring-[var(--fg-2)] hover:bg-[var(--panel)]'}`}>
+                  {addingTag
+                    ? <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    : <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>}
                 </button>
               </div>
+              {tagError && <p role="alert" className="text-sm">{tagError}</p>}
             </Section>
 
             <div className="flex flex-col items-center gap-md pt-sm">

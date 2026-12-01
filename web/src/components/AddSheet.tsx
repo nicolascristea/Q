@@ -31,7 +31,7 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
   const [note, setNote] = useState('');
   const [noting, setNoting] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
-  const [msg, setMsg] = useState('');
+  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [recent, setRecent] = useState<Capture[]>([]);
   const [left, setLeft] = useState<number | null>(null);
   const [closing, setClosing] = useState(false);
@@ -49,8 +49,8 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
   async function send(e?: React.FormEvent) {
     e?.preventDefault();
     if (busy) return;
-    if (!link.trim() && files.length === 0) { setMsg('Paste a link or choose a screenshot.'); return; }
-    setBusy(true); setMsg('');
+    if (!link.trim() && files.length === 0) { setMsg({ text: 'Paste a link or choose a screenshot.', ok: false }); return; }
+    setBusy(true); setMsg(null);
     const form = new FormData();
     if (link.trim()) form.set('text', link.trim());
     if (note.trim()) form.set('note', note.trim());
@@ -59,15 +59,15 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
       const r = await inputs.add(form);
       const dupes = r.results.filter((x) => x.status === 'already_caught').length;
       const problems = r.results.filter((x) => x.error).map((x) => x.error);
-      setMsg([
+      setMsg({ ok: r.queued > 0 || dupes > 0, text: [
         r.queued ? `Added. ${r.queued === 1 ? "It'll" : "They'll"} be in your Q in a few minutes.` : '',
         dupes ? `${dupes === 1 ? 'That was' : `${dupes} were`} already in Q, so ${dupes === 1 ? "it's" : "they're"} in your Q now.` : '',
         ...problems,
-      ].filter(Boolean).join(' '));
+      ].filter(Boolean).join(' ') });
       setLink(''); setNote(''); setNoting(false); setFiles([]);
       if (picker.current) picker.current.value = '';
       load();
-    } catch (err) { setMsg((err as Error).message); }
+    } catch (err) { setMsg({ ok: false, text: navigator.onLine ? (err as Error).message : "You're offline. Your link is still here, so try again when you're back." }); }
     finally { setBusy(false); }
   }
 
@@ -88,6 +88,12 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
             </button>
           </div>
 
+          {left === 0 && (
+            <p role="status" className="rounded-[20px] bg-[var(--ground)] px-lg py-md text-[var(--fg)]">
+              You've added 30 things today, the daily limit. Come back tomorrow and add more.
+            </p>
+          )}
+          <fieldset disabled={left === 0} className="flex flex-col gap-lg disabled:opacity-40">
           {/* The same field shape as search: a pill with → on the right. */}
           <form onSubmit={send} className={`flex h-16 items-center gap-xs rounded-full p-[6px] pl-lg ${soft}`}>
             <input value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" aria-label="Link" placeholder="Paste a link"
@@ -118,14 +124,21 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
             </div>
           )}
 
-          {noting
+          {/* A note only makes sense once there's something to attach it to: a typed link or picked screenshots. */}
+          {(link.trim() !== '' || files.length > 0) && (noting
             ? <input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Dea says the ramen is worth the queue" aria-label="Note"
                 className={`h-14 rounded-full px-lg outline-none placeholder:text-[var(--ground)] placeholder:opacity-55 ${soft}`} />
             : <button onClick={() => setNoting(true)} className="flex items-center gap-sm self-start text-base font-medium opacity-80">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
                 Add a note
-              </button>}
-          {msg && <p role="status">{msg}</p>}
+              </button>)}
+          </fieldset>
+          {msg && (
+            <p role={msg.ok ? 'status' : 'alert'} className={`flex items-start gap-sm rounded-[20px] px-lg py-md ${msg.ok ? 'bg-[var(--ground)] text-[var(--fg)]' : soft}`}>
+              {msg.ok && <svg width="18" height="18" viewBox="0 0 14 14" fill="none" aria-hidden="true" className="mt-[3px] shrink-0"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+              <span>{msg.text}</span>
+            </p>
+          )}
 
           {recent.length > 0 && (
             <div className="flex flex-col gap-xs pt-sm">
@@ -143,7 +156,7 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
               </ul>
             </div>
           )}
-          {left !== null && <p className="text-sm opacity-70">You can add {left} more today.</p>}
+          {left !== null && left > 0 && <p className="text-sm opacity-70">You can add {left} more today.</p>}
         </div>
       </div>
     </div>

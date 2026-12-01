@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Popover } from './Popover';
 
 export type Facet = { value: string; label: string; n: number };
@@ -17,6 +18,11 @@ export function FilterMenu({ types, heading, picked, onChange }: {
     const next = current.includes(v) ? current.filter((x) => x !== v) : [...current, v];
     onChange(next.length === types.length ? [] : next.length === 0 ? ['-'] : next);
   };
+  // Long-press a type to show only that one, whether it was on or off. The tap that ends the press is ignored.
+  const timer = useRef<number | undefined>(undefined);
+  const held = useRef(false);
+  const press = (v: string) => { held.current = false; timer.current = window.setTimeout(() => { held.current = true; navigator.vibrate?.(10); onChange(types.length === 1 ? [] : [v]); }, 450); };
+  const release = () => window.clearTimeout(timer.current);
   const plural = heading === 'Topic' ? 'topics' : 'types';
   const shown = picked.filter((x) => x !== '-');
   return (
@@ -38,13 +44,17 @@ export function FilterMenu({ types, heading, picked, onChange }: {
           {types.map((f) => {
             const on = isOn(f.value);
             return (
-              <button key={f.value} onClick={() => flip(f.value)} aria-pressed={on}
-                className="flex h-11 min-w-[220px] items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]">
+              <button key={f.value} aria-pressed={on}
+                onClick={() => { if (held.current) { held.current = false; return; } flip(f.value); }}
+                onPointerDown={() => press(f.value)} onPointerUp={release} onPointerLeave={release} onPointerCancel={release}
+                onContextMenu={(e) => e.preventDefault()}
+                className="flex h-11 min-w-[220px] select-none [-webkit-touch-callout:none] items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]">
                 <span className="flex items-baseline gap-sm">{f.label}<span className="text-sm text-[var(--fg-2)]">{f.n}</span></span>
                 {on && <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true" className="text-[var(--label)]"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
               </button>
             );
           })}
+          {types.length > 1 && <p className="px-md pb-xs pt-sm text-sm text-[var(--fg-2)]">Press and hold a {heading.toLowerCase()} to show only that one.</p>}
         </div>
       )}
     </Popover>
