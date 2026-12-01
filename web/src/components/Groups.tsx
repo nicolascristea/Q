@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { account, groups as groupsApi, type Group } from '../lib/api';
+import { account, groups as groupsApi, type Group, type Notice } from '../lib/api';
+import { Banner } from './edge/Banner';
+import { QMark } from './Logo';
 
 import { group, row, rule, heading, note, ghost, tick, Message, Skeleton, rowAction } from './ui';
 
@@ -18,6 +20,10 @@ export function Groups() {
 
   const load = () => groupsApi.list().then((r) => setList(r.groups)).catch((e) => setMsg(e.message));
   useEffect(() => { load(); }, []);
+  // Removed from a shared Q, or it was deleted, while you were away: said once, here.
+  const [notices, setNotices] = useState<Notice[]>([]);
+  useEffect(() => { account.notices().then((r) => setNotices(r.notices)).catch(() => {}); }, []);
+  const seen = (id: string) => { setNotices((l) => l.filter((n) => n.id !== id)); account.seenNotice(id).catch(() => {}); };
   useEffect(() => { account.me().then((m) => setSharing(m.member.share_group_id ?? null)).catch(() => setSharing(null)); }, []);
 
   async function run(fn: () => Promise<unknown>, done?: string) {
@@ -40,6 +46,14 @@ export function Groups() {
         <h2 className="text-[32px] font-light tracking-[-1px] tablet:text-[38px]">Shared Qs</h2>
         <p className="text-[var(--fg-2)]">Keep a Q with family or friends. Whatever goes in it shows in everyone's Q, with who added it.</p>
       </div>
+
+      {notices.map((n) => (
+        <Banner key={n.id} icon="people" onDismiss={() => seen(n.id)}>
+          {n.kind === 'removed'
+            ? <>{n.actor_name ?? 'The owner'} removed you from <span className="whitespace-nowrap">{n.group_name} <QMark />.</span> {n.things > 0 ? `The ${n.things === 1 ? 'thing' : `${n.things} things`} shared there ${n.things === 1 ? 'has' : 'have'} left your lists. ` : ''}Anything you added to your own <QMark /> stays.</>
+            : <>{n.actor_name ?? 'The owner'} deleted <span className="whitespace-nowrap">{n.group_name} <QMark />.</span> Anything you added to your own <QMark /> stays.</>}
+        </Banner>
+      ))}
 
       {list && list.length > 0 && sharing !== undefined && (
         <div className="flex flex-col gap-sm">

@@ -404,6 +404,107 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
     return { ok: true, tab_order: order };
   }
 
+  // GET /me/notices  — things that happened to you in a shared Q while you were away (removed, or the Q was deleted).
+  // POST /me/notices/:id/seen  — Shared Qs shows each one once.
+  if (path[0] === 'me' && path[1] === 'notices') {
+    if (req.method === 'GET' && !path[2]) {
+      return { notices: await sql`
+        select id, kind, group_name, actor_name, things, created_at from catch.group_events
+        where user_id = ${caller.userId} and seen_at is null order by created_at desc limit 20` };
+    }
+    if (req.method === 'POST' && UUID.test(path[2] ?? '') && path[3] === 'seen') {
+      write();
+      await sql`update catch.group_events set seen_at = now() where id = ${path[2]} and user_id = ${caller.userId}`;
+      return { ok: true };
+    }
+  }
+
+  // GET /me/export  — everything in your own Q as a CSV, one row per thing. Signed-in sessions only.
+  if (req.method === 'GET' && path[0] === 'me' && path[1] === 'export') {
+    sessionOnly();
+    const { homes, ranges } = await homesAndRanges(caller.userId);
+    const rows = await sql`
+      select e.id, e.kind, e.title, e.creator, e.year, e.url, e.address, e.lat, e.lng, e.expires_at, e.price_text, e.topics, e.intent,
+             ui.list_status, ui.done_at, ui.tags, ui.notes, ui.saved_at,
+             (select string_agg(distinct g.name, '; ') from catch.group_shares gs join catch.groups g on g.id = gs.group_id
+               where gs.entity_id = e.id and gs.shared_by = ${caller.userId}) as shared_in
+      from catch.user_items ui join catch.entities e on e.id = ui.entity_id
+      where ui.user_id = ${caller.userId}
+      order by ui.saved_at desc nulls last`;
+    const cell = (v: unknown) => {
+      const t = v === null || v === undefined ? '' : v instanceof Date ? v.toISOString() : Array.isArray(v) ? v.join('; ') : String(v);
+      return /[",\n\r]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t;
+    };
+    const STATUS: Record<string, string> = { to_do: 'To do', done: 'Done', dismissed: 'Skipped' };
+    const head = ['Title', 'Tab', 'Kind', 'Status', 'By', 'Year', 'Link', 'Address', 'Date', 'Price', 'Tags', 'Notes', 'Shared in', 'Added', 'Done'];
+    const lines = rows.map((r) => [
+      r.title, placeEntity(r as never, homes, ranges).tab, r.kind, STATUS[r.list_status] ?? r.list_status, r.creator, r.year, r.url, r.address,
+      r.expires_at, r.price_text, r.tags, r.notes, r.shared_in, r.saved_at, r.done_at,
+    ].map(cell).join(','));
+    const day = new Date().toISOString().slice(0, 10);
+    return { filename: `q-${day}.csv`, rows: rows.length, csv: [head.join(','), ...lines].join('\r\n') + '\r\n' };
+  }
+
+  // POST /me/delete {confirm: 'DELETE'}  — delete your account. Signed-in sessions only, never the default owner.
+  // Shared Qs you own pass to the member who joined first after you (or are deleted if nobody else is in them);
+  // your shares, screenshots and sign-in go. Things others saved to their own lists stay with them.
+  if (req.method === 'POST' && path[0] === 'me' && path[1] === 'delete') {
+    sessionOnly(); write();
+    if (body.confirm !== 'DELETE') throw new HttpError(400, 'type DELETE to confirm');
+    const [m] = await sql`select is_default_owner, coalesce(first_name, display_name, 'Someone') as name from catch.members where user_id = ${caller.userId}`;
+    if (m?.is_default_owner) throw new HttpError(400, "the owner's account can't be deleted from the app");
+    const images: string[] = [];
+    await sql.begin(async (tx) => {
+      const owned = await tx`select id, name from catch.groups where owner_id = ${caller.userId}`;
+      for (const g of owned) {
+        const [next] = await tx`
+          select user_id from catch.group_members where group_id = ${g.id} and user_id <> ${caller.userId} order by joined_at limit 1`;
+        if (next) {
+          await tx`update catch.groups set owner_id = ${next.user_id} where id = ${g.id}`;
+          await tx`update catch.group_members set role = 'owner' where group_id = ${g.id} and user_id = ${next.user_id}`;
+          await tx`update catch.group_invites set invited_by = ${next.user_id} where group_id = ${g.id}`;
+        } else {
+          await tx`delete from catch.group_invites where group_id = ${g.id}`;
+          await tx`delete from catch.group_shares where group_id = ${g.id}`;
+          await tx`delete from catch.group_members where group_id = ${g.id}`;
+          await tx`delete from catch.groups where id = ${g.id}`;
+        }
+      }
+      await tx`delete from catch.group_shares where shared_by = ${caller.userId}`;
+      await tx`delete from catch.group_invites where invited_by = ${caller.userId}`;
+      // Screenshots someone else also sent pass to them; the rest go, with their images.
+      const caps = await tx`select id, image_path from catch.captures where owner_id = ${caller.userId}`;
+      for (const c of caps) {
+        const [other] = await tx`select user_id from catch.capture_senders where capture_id = ${c.id} and user_id <> ${caller.userId} limit 1`;
+        if (other) await tx`update catch.captures set owner_id = ${other.user_id} where id = ${c.id}`;
+        else { if (c.image_path) images.push(c.image_path); await tx`delete from catch.captures where id = ${c.id}`; }
+      }
+    });
+    for (let i = 0; i < images.length; i += 100) await admin.storage.from('catches').remove(images.slice(i, i + 100));
+    // Members, lists, homes, keys and the rest go with the sign-in (on delete cascade).
+    const { error } = await admin.auth.admin.deleteUser(caller.userId);
+    if (error) throw new HttpError(500, `couldn't delete the sign-in: ${error.message}`);
+    console.log(`me/delete: account deleted, ${images.length} images removed`);
+    return { ok: true };
+  }
+
+  // POST /captures/:id/retry  — read something again that Q couldn't read.  POST /captures/:id/remove  — take it away.
+  // Only whoever sent it, and only once Q has given up on it (error, or nothing found).
+  if (req.method === 'POST' && path[0] === 'captures' && UUID.test(path[1] ?? '') && (path[2] === 'retry' || path[2] === 'remove')) {
+    write();
+    const [c] = await sql`select id, status, image_path from catch.captures where id = ${path[1]} and owner_id = ${caller.userId}`;
+    if (!c) throw new HttpError(404, 'not found');
+    if (c.status !== 'error' && c.status !== 'no_items') throw new HttpError(409, 'Q is still reading this');
+    if (path[2] === 'retry') {
+      if (c.status !== 'error') throw new HttpError(409, 'Q read this and found nothing to keep');
+      await sql`update catch.captures set status = 'new', processed_at = null, error = null where id = ${c.id}`;
+      return { ok: true };
+    }
+    await sql`delete from catch.captures where id = ${c.id}`;
+    if (c.image_path) await admin.storage.from('catches').remove([c.image_path]);
+    return { ok: true };
+  }
+
   // GET /pile?tab=&status=&tag=   and   GET /search?q=
   if (req.method === 'GET' && (path[0] === 'pile' || path[0] === 'search')) {
     const tab = url.searchParams.get('tab');
@@ -595,7 +696,15 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
       if (!target) return { ok: true };
       if (target.role === 'owner') throw new HttpError(400, 'the owner can\'t leave or be removed');
       // Their shares leave with them, and their catches stop going to this group.
+      // Someone removed by the owner gets a notice in Shared Qs, saying how many things they'll no longer see.
       await sql.begin(async (tx) => {
+        if (path[2] === 'remove') {
+          await tx`
+            insert into catch.group_events (user_id, kind, group_name, actor_name, things)
+            select ${userId}, 'removed', g.name, (select coalesce(first_name, display_name) from catch.members where user_id = ${caller.userId}),
+                   (select count(distinct entity_id)::int from catch.group_shares where group_id = g.id and shared_by <> ${userId})
+            from catch.groups g where g.id = ${path[1]}`;
+        }
         await tx`delete from catch.group_shares where group_id = ${path[1]} and shared_by = ${userId}`;
         await tx`delete from catch.group_members where group_id = ${path[1]} and user_id = ${userId}`;
         await tx`update catch.members set share_group_id = null where user_id = ${userId} and share_group_id = ${path[1]}`;

@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 // The safe choice is always last and always there, so a thumb at the bottom of the screen backs out.
 export function ConfirmSheet({ title, children, actions }: {
   title: ReactNode; children?: ReactNode;
-  actions: { label: string; kind?: 'primary' | 'secondary' | 'quiet'; onClick?: () => void }[];
+  actions: { label: string; kind?: 'primary' | 'secondary' | 'quiet'; onClick?: () => void; disabled?: boolean }[];
 }) {
   const cls = {
     primary: 'bg-[var(--fg)] text-[var(--ground)]',
@@ -22,7 +22,7 @@ export function ConfirmSheet({ title, children, actions }: {
         {children && <div className="flex flex-col gap-md leading-relaxed text-[var(--fg-2)]">{children}</div>}
         <div className="flex flex-col gap-sm pt-xs">
           {actions.map((a) => (
-            <button key={a.label} onClick={a.onClick} className={`flex h-14 w-full items-center justify-center rounded-full text-lg font-medium ${cls[a.kind ?? 'secondary']}`}>{a.label}</button>
+            <button key={a.label} onClick={a.onClick} disabled={a.disabled} className={`flex h-14 w-full items-center justify-center rounded-full text-lg font-medium transition-opacity disabled:opacity-40 ${cls[a.kind ?? 'secondary']}`}>{a.label}</button>
           ))}
         </div>
       </div>

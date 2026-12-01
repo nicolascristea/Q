@@ -6,6 +6,7 @@ import { Services } from './Services';
 import { Pattern } from './Pattern';
 import { chevron, group, heading, Message, row, rowAction, rule, Skeleton } from './ui';
 import { Popover } from './Popover';
+import { YourData } from './YourData';
 
 
 // Account: Profile (name, homes, sign out), Preferences (services) and Activity (done and skipped). Sharing lives on Shared Qs.
@@ -191,6 +192,8 @@ function ProfileTab({ first, last, setFirst, setLast, changed, save, msg, email,
         </ul>
         <p className="px-lg pt-xs text-sm leading-relaxed text-[var(--fg-2)]">{note || `Places within ${me?.member.local_miles ?? 100} miles of a home show in Places.`}</p>
       </div>
+
+      <YourData />
 
       <button onClick={onSignOut} className="h-14 rounded-full font-medium ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)]">Sign out</button>
     </div>

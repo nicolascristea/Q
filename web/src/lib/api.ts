@@ -73,7 +73,14 @@ export const account = {
   setTabOrder: (order: string[]) => call('/me/tab-order', { method: 'POST', body: JSON.stringify({ order }) }),
   saveProfile: (p: { first_name: string; last_name?: string; location?: string; lat?: number; lng?: number }) =>
     call<{ ok: true; home: Home | null; location_found: boolean | null }>('/me/profile', { method: 'POST', body: JSON.stringify(p) }),
+  // Your own Q as a CSV, one row per thing.
+  exportCsv: () => call<{ filename: string; rows: number; csv: string }>('/me/export'),
+  deleteAccount: () => call('/me/delete', { method: 'POST', body: JSON.stringify({ confirm: 'DELETE' }) }),
+  // Removed from a shared Q, or it was deleted, while you were away. Shared Qs shows each once.
+  notices: () => call<{ notices: Notice[] }>('/me/notices'),
+  seenNotice: (id: string) => call(`/me/notices/${id}/seen`, { method: 'POST', body: '{}' }),
 };
+export type Notice = { id: string; kind: 'removed' | 'deleted'; group_name: string; actor_name: string | null; things: number; created_at: string };
 
 export type Capture = {
   id: string; source: string; status: 'new' | 'processing' | 'done' | 'no_items' | 'error';
