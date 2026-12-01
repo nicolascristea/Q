@@ -29,6 +29,9 @@ import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
 import { countryOf } from './lib/country';
 import { when } from './lib/when';
+
+// Travel's country filter files things with no country it can read under this.
+const ELSEWHERE = '_elsewhere';
 import { current, HOME, push, readHash, replace, samePage, type Loc, type Page } from './lib/nav';
 
 // Distance only means something for things you go to.
@@ -91,6 +94,7 @@ export default function App() {
   const [prefs, setPrefs] = useState(loadPrefs);
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
   const [pickedTypes, setPickedTypes] = useState<string[]>([]);
+  const [pickedCountries, setPickedCountries] = useState<string[]>([]);
   // Events can be read as a list or as a calendar of what's coming up. Remembered on this device.
   const [eventView, setEventView] = useState<'list' | 'calendar'>(() => {
     try { return localStorage.getItem('q-event-view') === 'calendar' ? 'calendar' : 'list'; } catch { return 'list'; }
@@ -203,7 +207,7 @@ export default function App() {
   const viewKey = tabId ?? view.kind;
   const loading = listing && !error && loadedKey !== viewKey;
   const searchLoading = !!searchQ && !searchError && foundKey !== searchQ;
-  useEffect(() => { setPickedTypes([]); }, [viewKey]);
+  useEffect(() => { setPickedTypes([]); setPickedCountries([]); }, [viewKey]);
 
   // Sign-in, the welcome and the top-nav pages (Help, Shared Qs, Account) are slate; each tab has its own colour.
   const page = !session || me?.member.onboarded_at === null || !tabId ? 'account' : searchQ ? 'default' : tabId;
@@ -297,7 +301,17 @@ export default function App() {
     .map(([value, n]) => ({ value, label: facetLabel(value), n }));
   // Ticked values that no longer exist in this list (e.g. after a source change) are ignored.
   const activeTypes = pickedTypes.filter((t) => typeCounts.has(t));
-  const inScope = activeTypes.length ? nearby.filter((i) => facets(i, tabId).some((f) => activeTypes.includes(f))) : nearby;
+  const typed = activeTypes.length ? nearby.filter((i) => facets(i, tabId).some((f) => activeTypes.includes(f))) : nearby;
+  // Travel can also be narrowed by country: only countries something in the list is in, most first, Elsewhere last.
+  const onTravel = tabId === 'travel';
+  const countryCounts = new Map<string, number>();
+  if (onTravel) for (const i of typed) { const c = countryOf(i) ?? ELSEWHERE; countryCounts.set(c, (countryCounts.get(c) ?? 0) + 1); }
+  const countries = [...countryCounts.entries()]
+    .sort((a, b) => Number(a[0] === ELSEWHERE) - Number(b[0] === ELSEWHERE) || b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([value, n]) => ({ value, label: value === ELSEWHERE ? 'Elsewhere' : value, n }));
+  const activeCountries = pickedCountries.filter((c) => countryCounts.has(c));
+  const inScope = onTravel && pickedCountries.includes('-') ? []
+    : onTravel && activeCountries.length ? typed.filter((i) => activeCountries.includes(countryOf(i) ?? ELSEWHERE)) : typed;
   const sorted = sortItems(inScope, prefs.sort);
   // Done and skipped things leave your own lists (they live in Account › Activity); search still finds them.
   const toDo = sorted.filter((i) => i.status === 'to_do');
@@ -308,7 +322,7 @@ export default function App() {
   const results = sortItems((found?.items ?? []).filter((i) => inSources(i, sources)), prefs.sort);
   // Pull down on a phone to fetch the list again, so catches filed since the page opened show up.
   // Clear every filter on this list: all types, any distance, every Q.
-  const showEverything = () => { setPickedTypes([]); setShowPast(true); if (near) updateDistance({ ...distance, radius: null }); updatePrefs({ ...prefs, sources: [] }); };
+  const showEverything = () => { setPickedTypes([]); setPickedCountries([]); setShowPast(true); if (near) updateDistance({ ...distance, radius: null }); updatePrefs({ ...prefs, sources: [] }); };
   const refresh = () => Promise.all([load(), groupsApi.list().then((r) => setGroups(r.groups)).catch(() => {})]);
   return (
     <>
@@ -367,6 +381,7 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-sm py-md">
             <div className="seg">
               <FilterMenu types={types} heading={tabId && TOPIC_TABS.includes(tabId) ? 'Topic' : 'Type'} picked={pickedTypes.includes('-') ? ['-'] : activeTypes} onChange={setPickedTypes} />
+              {onTravel && <FilterMenu types={countries} heading="Country" plural="countries" picked={pickedCountries.includes('-') ? ['-'] : activeCountries} onChange={setPickedCountries} />}
               {near && <DistanceFilter homes={homes} value={distance} onChange={updateDistance} onHere={setHere} />}
             </div>
           </div>
@@ -435,7 +450,7 @@ export default function App() {
             ? (data.items.some((i) => i.status === 'to_do')
               ? <Message tab={view.tab} seed="filtered" title="Nothing matches these filters"
                   action={<button onClick={showEverything} className={ghost}>Show everything</button>}>
-                  {countOf(data.items.filter((i) => i.status === 'to_do').length, view.tab)} are hidden by the {near ? 'type, distance or Q' : 'type or Q'} filters.
+                  {countOf(data.items.filter((i) => i.status === 'to_do').length, view.tab)} are hidden by the {near ? 'type, distance or Q' : onTravel ? 'type, country or Q' : 'type or Q'} filters.
                 </Message>
               : <Message tab={view.tab} seed="empty" title={emptyText(view.tab)}
                   action={<button onClick={() => openAdd({ x: window.innerWidth / 2 - 62, y: window.innerHeight - 58 })} className={solid}>Add something</button>}>
