@@ -14,6 +14,7 @@ import { AddSheet } from './components/AddSheet';
 import { BacklogToast } from './components/BacklogToast';
 import { Avatar, HelpButton, GroupsButton, initials } from './components/TopBarIcons';
 import { countOf, orderTabs, sentence, TABS, type TabId } from './lib/tabs';
+import { createPortal } from 'react-dom';
 import { TabOrder, pencil } from './components/TabOrder';
 import { SignIn } from './components/SignIn';
 import { ItemCard } from './components/ItemCard';
@@ -355,7 +356,8 @@ export default function App() {
           </li>
         </ul>
       </nav>}
-      {ordering && <TabOrder order={tabs.map((t) => t.id)} onSave={saveTabOrder} onClose={() => setOrdering(false)} />}
+      {/* On body, so the header's stacking context can't put the + and search pill above it. */}
+      {ordering && createPortal(<TabOrder order={tabs.map((t) => t.id)} onSave={saveTabOrder} onClose={() => setOrdering(false)} />, document.body)}
       </div>
 
       {listing && (
