@@ -41,6 +41,7 @@ export const account = {
     addHome: (label, address, at) => call('/homes', { method: 'POST', body: JSON.stringify({ label, address, ...(at ?? {}) }) }),
     removeHome: (id) => call(`/homes/${id}/delete`, { method: 'POST' }),
     setSharing: (group_id) => call('/me/sharing', { method: 'POST', body: JSON.stringify({ group_id }) }),
+    setTabOrder: (order) => call('/me/tab-order', { method: 'POST', body: JSON.stringify({ order }) }),
     saveProfile: (p) => call('/me/profile', { method: 'POST', body: JSON.stringify(p) }),
 };
 export const API_BASE = BASE;
@@ -55,6 +56,8 @@ export const inputs = {
         return body;
     },
     recent: () => call('/captures'),
+    // How far along this person's backlog is. `left` is null for the owner, who has no limit.
+    backlog: () => call('/captures/backlog'),
     tokens: () => call('/tokens'),
     newToken: (name) => call('/tokens', { method: 'POST', body: JSON.stringify({ name, scope: 'read_write' }) }),
     revokeToken: (id) => call(`/tokens/${id}/revoke`, { method: 'POST' }),

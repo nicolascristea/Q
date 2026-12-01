@@ -30,7 +30,7 @@ Requests use `Authorization: Bearer <Supabase session JWT>` from the web app, or
 | `POST /homes` | `{label, address}`. The address is geocoded with OpenStreetMap Nominatim |
 | `POST /homes/:id/delete` | Remove a home |
 
-Tabs: Places means within `local_miles` (100) of any home. Travel splits into road trips, up to `road_trip_miles` (450), and far away, which covers anything farther plus deals. Experiences holds places whose intent is try or buy.
+Tabs: Places means within `local_miles` (100) of any home. Travel splits into road trips, up to `road_trip_miles` (450), and far away, which covers anything farther plus deals. Places to try or buy (classes, spas, tastings) sort by distance like any other place; there is no Experiences tab.
 
 ## Deploy (not done yet)
 

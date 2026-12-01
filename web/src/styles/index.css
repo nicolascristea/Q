@@ -67,10 +67,16 @@
 [data-page="music"] { --ground: var(--color-deep-purple); --label: var(--color-rose); }
 [data-page="books"] { --ground: var(--color-navy); --label: var(--color-blue); }
 [data-page="travel"] { --ground: var(--color-ascension-blue); --fg-2: var(--color-light-cyan); --label: var(--color-yellow); }
-[data-page="experiences"] { --ground: var(--color-qatar-plum); --label: var(--color-rose); }
 [data-page="design"] { --ground: var(--color-light-gray); --fg: var(--color-ink); --fg-2: var(--color-plum); --label: var(--color-plum); --panel: rgba(0, 0, 0, 0.05); }
 [data-page="products"] { --ground: var(--color-purple); --fg-2: var(--color-light-cyan); --label: var(--color-yellow); }
-[data-page="articles"] { --ground: var(--color-ink); --label: var(--color-blue); }
+/* Style: pink ground; light gray 5.0:1, light cyan 4.6:1 (yellow is 4.1, so the label is light cyan too). */
+[data-page="style"] { --ground: var(--color-pink); --fg-2: var(--color-light-cyan); --label: var(--color-light-cyan); }
+[data-page="food"] { --ground: var(--color-qatar-plum); --fg-2: var(--color-light-cyan); --label: var(--color-rose); }
+[data-page="apps"] { --ground: var(--color-slate-teal); --fg-2: var(--color-light-cyan); --label: var(--color-light-cyan); }
+[data-page="tips"] { --ground: var(--color-ink); --label: var(--color-yellow); }
+/* Articles is the personal reading pile: a quiet ground between Film's charcoal and Tips' ink. */
+[data-page="articles"] { --ground: color-mix(in srgb, var(--color-charcoal) 70%, var(--color-ink)); --label: var(--color-blue); }
+/* Not a tab any more; search and error messages still use it as a neutral page. */
 [data-page="content"] { --ground: var(--color-charcoal); --label: var(--color-green); }
 /* Sign-in, Help, Shared Qs and Account: dark slate (slate teal deepened with ink), so they don't borrow a tab's colour.
    On #2a4245: light gray 8.6:1, cyan mist 6.2:1, yellow 6.9:1. */
@@ -130,3 +136,8 @@ body {
 /* Search: the blob stretches out into the full-width bar. */
 @keyframes search-grow { from { max-width: 200px; } to { max-width: 560px; } }
 .search-grow { animation: search-grow 360ms cubic-bezier(.3,.7,.2,1) both; }
+
+/* Toast (useToast): rises in, then fades out before it's removed. */
+@keyframes toast { 0% { opacity: 0; transform: translateY(12px); } 10%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.toast { animation: toast 2600ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

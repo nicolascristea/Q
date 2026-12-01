@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { QMark } from './Logo';
-import { inputs, type Capture } from '../lib/api';
+import { inputs, type Backlog, type Capture } from '../lib/api';
+import { BACKLOG_MAX, startBacklog, useBacklogSend } from '../lib/backlog';
 
 // Things shared from another app arrive via the service worker, which parks them in a cache (see public/sw.js).
 async function takeShared(): Promise<{ files: File[]; text: string } | null> {
@@ -37,12 +38,21 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
   const [closing, setClosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  const load = () => inputs.recent().then((r) => { setRecent(r.captures); setLeft(r.remaining_today); }).catch(() => {});
+  const backlogPicker = useRef<HTMLInputElement>(null);
+  const [backlog, setBacklog] = useState<Backlog | null>(null);
+  const sendingBacklog = useBacklogSend().phase;
+  const load = () => {
+    inputs.recent().then((r) => { setRecent(r.captures); setLeft(r.remaining_today); }).catch(() => {});
+    inputs.backlog().then(setBacklog).catch(() => {});
+  };
+  // "Your backlog" stays in Add until the one-time allowance is used, and hides while one is on its way.
+  const backlogRoom = backlog && backlog.left !== 0 && backlog.waiting === 0 && !['preparing', 'sending', 'paused'].includes(sendingBacklog)
+    ? Math.min(backlog.left ?? BACKLOG_MAX, BACKLOG_MAX) : 0;
   useEffect(() => { load(); }, []);
   // Something shared from another app (Android share sheet) arrives here with its files and link filled in.
   useEffect(() => {
     if (!fromShare) return;
-    takeShared().then((s) => { if (!s) return; setFiles(s.files); setLink(s.text); history.replaceState(null, '', '/'); });
+    takeShared().then((s) => { if (!s) return; setFiles(s.files); setLink(s.text); history.replaceState(history.state, '', `/${location.hash}`); });
   }, [fromShare]);
   const close = () => { setClosing(true); setTimeout(onClose, 380); };
 
@@ -53,7 +63,7 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
     setBusy(true); setMsg(null);
     const form = new FormData();
     if (link.trim()) form.set('text', link.trim());
-    if (note.trim()) form.set('note', note.trim());
+    if (note.trim() && files.length <= 1) form.set('note', note.trim());
     files.forEach((f) => form.append('file', f));
     try {
       const r = await inputs.add(form);
@@ -103,7 +113,8 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
             </button>
           </form>
 
-          <button onClick={() => picker.current?.click()} className={`flex items-center gap-md rounded-[28px] p-md text-left ${soft}`}>
+          <div className={`flex flex-col rounded-[28px] ${soft}`}>
+          <button onClick={() => picker.current?.click()} className="flex items-center gap-md rounded-[28px] p-md text-left">
             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--ground)] text-[var(--fg)]">
               <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="1.8" /><path d="M21 16l-5-5-9 9" /></svg>
             </span>
@@ -112,6 +123,21 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
               <span className="text-sm opacity-70">Posts, lists, menus. Up to 20 at once.</span>
             </span>
           </button>
+          {backlogRoom > 0 && <>
+            <span className="mx-md border-t border-[color-mix(in_srgb,var(--ground)_14%,transparent)]" aria-hidden="true" />
+            <button onClick={() => backlogPicker.current?.click()} className="flex items-center gap-md rounded-[28px] p-md text-left">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full ring-2 ring-[var(--ground)]">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="6" y="6" width="14" height="14" rx="2.5" /><path d="M3 15V5.5A2.5 2.5 0 0 1 5.5 3H15" /></svg>
+              </span>
+              <span className="flex flex-col">
+                <span className="text-lg font-medium">Your backlog</span>
+                <span className="text-sm opacity-70">Up to {backlogRoom} old screenshots, once.</span>
+              </span>
+            </button>
+            <input ref={backlogPicker} type="file" accept="image/*" multiple hidden
+              onChange={(e) => { const list = [...(e.target.files ?? [])].slice(0, backlogRoom); if (list.length) { void startBacklog(list); close(); } }} />
+          </>}
+          </div>
           <input ref={picker} type="file" accept="image/*" multiple hidden onChange={(e) => setFiles([...(e.target.files ?? [])].slice(0, 20))} />
           {files.length > 0 && (
             <div className="flex flex-col gap-md">
@@ -124,8 +150,8 @@ export function AddSheet({ origin, fromShare, onClose }: { origin: { x: number; 
             </div>
           )}
 
-          {/* A note only makes sense once there's something to attach it to: a typed link or picked screenshots. */}
-          {(link.trim() !== '' || files.length > 0) && (noting
+          {/* A note belongs to one thing: a single link or a single screenshot. With several screenshots there's no note. */}
+          {(link.trim() !== '' || files.length > 0) && files.length <= 1 && (noting
             ? <input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Dea says the ramen is worth the queue" aria-label="Note"
                 className={`h-14 rounded-full px-lg outline-none placeholder:text-[var(--ground)] placeholder:opacity-55 ${soft}`} />
             : <button onClick={() => setNoting(true)} className="flex items-center gap-sm self-start text-base font-medium opacity-80">

@@ -1,4 +1,5 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { useEffect, useState } from 'react';
 import { Pattern } from './Pattern';
 // Shared pieces of the Q look: grouped rounded rows, pills, checks, skeletons and the empty/error message.
 export const group = 'flex flex-col overflow-hidden rounded-[24px] bg-[var(--panel)]';
@@ -34,4 +35,17 @@ export function CardSkeletons({ n = 4 }) {
 // Empty and error states: a small pattern tile in the page's colours, a line or two, and at most one action.
 export function Message({ tab = 'content', seed, title, children, action, role }) {
     return (_jsxs("div", { role: role, className: "mx-auto flex w-full max-w-[420px] flex-col items-center gap-md py-xl text-center", children: [_jsx("span", { className: "h-24 w-24 overflow-hidden rounded-[28px]", children: _jsx(Pattern, { tab: tab, kind: "message", title: seed, className: "h-24 w-24" }) }), _jsx("h2", { className: "text-[26px] leading-tight font-light tracking-[-0.5px]", children: title }), children && _jsx("div", { className: "text-[var(--fg-2)]", children: children }), action && _jsx("div", { className: "pt-xs", children: action })] }));
+}
+// A short message that floats above the bottom bar for a couple of seconds, e.g. "Key copied".
+// Inverted page colours (--fg on --ground), so it passes the same contrast as the page text.
+export function useToast() {
+    const [t, setT] = useState(null);
+    useEffect(() => {
+        if (!t)
+            return;
+        const h = setTimeout(() => setT(null), 2600);
+        return () => clearTimeout(h);
+    }, [t]);
+    const node = (_jsx("div", { role: "status", "aria-live": "polite", className: "pointer-events-none fixed inset-x-0 bottom-[calc(max(env(safe-area-inset-bottom),20px)+110px)] z-40 flex justify-center px-lg", children: t && _jsx("p", { className: "toast rounded-full bg-[var(--fg)] px-lg py-sm text-center font-medium text-[var(--ground)] shadow-[0_6px_24px_rgba(0,0,0,0.3)]", children: t.text }, t.id) }));
+    return [node, (text) => setT({ text, id: Date.now() })];
 }

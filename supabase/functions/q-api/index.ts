@@ -11,7 +11,7 @@
 import postgres from 'npm:postgres@3.4.5';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import { clusterTrips, DEFAULT_RANGES, type Home, placeEntity, type Ranges, TABS } from './tabs.ts';
-import { ingest, remainingToday, senderEmail, senderLooksForged, uploadsFromEmail, uploadsFromForm } from './inputs.ts';
+import { BACKLOG_LIMIT, backlogLeft, ingest, remainingToday, senderEmail, senderLooksForged, uploadsFromEmail, uploadsFromForm } from './inputs.ts';
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3 });
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -23,7 +23,7 @@ const ORIGINS = (Deno.env.get('Q_ALLOWED_ORIGINS') ?? 'https://q.selflux.com,htt
 const PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.vercel\.app$/;
 const STATUSES = ['to_do', 'done', 'dismissed'];
 // Keep in sync with catch.entities_kind_check and web/src/lib/kinds.ts.
-const KINDS = ['film', 'tv', 'track', 'album', 'artist', 'podcast', 'book', 'place', 'deal', 'website', 'app', 'tool', 'video', 'article', 'design', 'product', 'event', 'other'];
+const KINDS = ['film', 'tv', 'game', 'track', 'album', 'artist', 'podcast', 'book', 'place', 'deal', 'website', 'app', 'tool', 'video', 'article', 'recipe', 'tip', 'design', 'product', 'event', 'style', 'other'];
 
 type Caller = { userId: string; email: string | null; canWrite: boolean };
 
@@ -259,10 +259,13 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
   if (req.method === 'POST' && path[0] === 'captures' && !path[1]) {
     write();
     const isForm = (req.headers.get('content-type') ?? '').includes('multipart/form-data');
-    const uploads = isForm
-      ? await uploadsFromForm(await req.formData())
+    const form = isForm ? await req.formData() : null;
+    const uploads = form
+      ? await uploadsFromForm(form)
       : await req.json().then((b) => [{ url: b.url ?? null, note: b.note ?? null }]).catch(() => []);
-    const source = caller.email === null ? 'shortcut' : 'web';
+    // backlog=1: part of a bulk send of old screenshots from the web app (see GET /captures/backlog).
+    const backlog = form?.get('backlog') === '1' && caller.email !== null;
+    const source = backlog ? 'export' : caller.email === null ? 'shortcut' : 'web';
     const results = [];
     for (const u of uploads) results.push(await ingest(sql, admin, caller.userId, source, u));
     const queued = results.filter((r) => r.status === 'queued').length;
@@ -273,14 +276,44 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
 
   const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
 
+  // GET /captures/backlog  — how far along my backlog is: sent, still waiting, read, things found, ignored.
+  // Screenshots that found nothing are deleted from storage here, a batch per call, once they've been read.
+  if (req.method === 'GET' && path[0] === 'captures' && path[1] === 'backlog') {
+    const empty = await sql`
+      select id, image_path from catch.captures
+      where owner_id = ${caller.userId} and source = 'export' and status = 'no_items' and image_path is not null
+      limit 100`;
+    if (empty.length) {
+      const { error } = await admin.storage.from('catches').remove(empty.map((r) => r.image_path as string));
+      if (!error) {
+        await sql`update catch.captures set image_path = null, signed_url = null, signed_url_expires_at = null
+                  where id in ${sql(empty.map((r) => r.id as string))}`;
+      }
+    }
+    const [c] = await sql`
+      select count(*)::int as sent,
+             count(*) filter (where status in ('new', 'processing'))::int as waiting,
+             count(*) filter (where status = 'done')::int as found,
+             count(*) filter (where status = 'no_items')::int as ignored,
+             count(*) filter (where status = 'error')::int as failed,
+             max(captured_at) as last_sent_at
+      from catch.captures where owner_id = ${caller.userId} and source = 'export'`;
+    const [t] = await sql`
+      select count(distinct s.entity_id)::int as things
+      from catch.sightings s join catch.captures c on c.id = s.capture_id
+      where c.owner_id = ${caller.userId} and c.source = 'export' and s.entity_id is not null`;
+    return { ...c, things: t.things, left: await backlogLeft(sql, caller.userId), limit: BACKLOG_LIMIT };
+  }
+
   // GET /captures  — what I've sent lately, and whether it has been read yet
   if (req.method === 'GET' && path[0] === 'captures' && !path[1]) {
     const rows = await sql`
       select c.id, c.source, c.status, c.captured_at, c.processed_at, c.ig_post_url, c.note, c.image_path,
              (select count(*)::int from catch.sightings s where s.capture_id = c.id and s.entity_id is not null) as items
       from catch.captures c
-      where c.owner_id = ${caller.userId}
-         or c.id in (select capture_id from catch.capture_senders where user_id = ${caller.userId})
+      where (c.owner_id = ${caller.userId}
+         or c.id in (select capture_id from catch.capture_senders where user_id = ${caller.userId}))
+        and c.source <> 'export' -- a backlog would fill this list; it has its own toast
       order by c.captured_at desc limit 30`;
     const urls = await signImages(rows.map((r) => r.image_path));
     return {
@@ -317,7 +350,7 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
 
   // GET /me
   if (req.method === 'GET' && path[0] === 'me') {
-    const [m] = await sql`select user_id, display_name, first_name, last_name, onboarded_at, local_miles, road_trip_miles, share_group_id from catch.members where user_id = ${caller.userId}`;
+    const [m] = await sql`select user_id, display_name, first_name, last_name, onboarded_at, local_miles, road_trip_miles, share_group_id, tab_order from catch.members where user_id = ${caller.userId}`;
     const { homes } = await homesAndRanges(caller.userId);
     const groups = await sql`select g.id, g.name, gm.role from catch.groups g join catch.group_members gm on gm.group_id = g.id where gm.user_id = ${caller.userId}`;
     return { member: m, homes, groups, tabs: TABS };
@@ -360,6 +393,15 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
     }
     await sql`update catch.members set share_group_id = ${groupId} where user_id = ${caller.userId}`;
     return { ok: true, share_group_id: groupId };
+  }
+
+  // POST /me/tab-order {order: string[]}  — the tabs in the order this person wants them, left to right. Unknown ids are dropped.
+  if (req.method === 'POST' && path[0] === 'me' && path[1] === 'tab-order') {
+    write();
+    if (!Array.isArray(body.order)) throw new HttpError(400, 'order must be an array of tab ids');
+    const order = [...new Set(body.order.map(String))].filter((id) => (TABS as readonly string[]).includes(id));
+    await sql`update catch.members set tab_order = ${sql.array(order as string[])} where user_id = ${caller.userId}`;
+    return { ok: true, tab_order: order };
   }
 
   // GET /pile?tab=&status=&tag=   and   GET /search?q=

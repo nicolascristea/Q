@@ -3,13 +3,12 @@ import { Popover } from './Popover';
 
 export type Facet = { value: string; label: string; n: number };
 
-// One "Filter" dropdown holding the tab's types (or Products' topics), multi-select: any ticked value matches.
+// Every tab has one "Filter" dropdown, even an empty one, holding the tab's types (or, in Products, Apps and Tips, their topics), multi-select: any ticked value matches.
 // Types come from the daily run and sit under the item's kind, so they read the same across every pile.
 // Tags stay on the cards and in search, but no longer have their own filter section.
-export function FilterMenu({ types, heading, picked, onChange }: {
-  types: Facet[]; heading: string; picked: string[]; onChange: (v: string[]) => void;
+export function FilterMenu({ types, heading, plural: pluralName, picked, onChange }: {
+  types: Facet[]; heading: string; plural?: string; picked: string[]; onChange: (v: string[]) => void;
 }) {
-  if (types.length <= 1 && picked.length === 0) return null;
   // Nothing picked means every type is on. Unticking one from "all" keeps the rest; ['-'] means none.
   const all = picked.length === 0;
   const isOn = (v: string) => all || picked.includes(v);
@@ -23,7 +22,7 @@ export function FilterMenu({ types, heading, picked, onChange }: {
   const held = useRef(false);
   const press = (v: string) => { held.current = false; timer.current = window.setTimeout(() => { held.current = true; navigator.vibrate?.(10); onChange(types.length === 1 ? [] : [v]); }, 450); };
   const release = () => window.clearTimeout(timer.current);
-  const plural = heading === 'Topic' ? 'topics' : 'types';
+  const plural = pluralName ?? (heading === 'Topic' ? 'topics' : 'types');
   const shown = picked.filter((x) => x !== '-');
   return (
     <Popover label="Filters" trigger={(open, toggle) => (
@@ -54,6 +53,7 @@ export function FilterMenu({ types, heading, picked, onChange }: {
               </button>
             );
           })}
+          {types.length === 0 && <p className="px-md pb-xs pt-sm text-sm text-[var(--fg-2)]">Nothing here yet. Types show up as things land in this tab.</p>}
           {types.length > 1 && <p className="px-md pb-xs pt-sm text-sm text-[var(--fg-2)]">Press and hold a {heading.toLowerCase()} to show only that one.</p>}
         </div>
       )}

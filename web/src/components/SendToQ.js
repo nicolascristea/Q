@@ -1,8 +1,7 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
-import { QMark } from './Logo';
 import { useState } from 'react';
 import { inputs } from '../lib/api';
-import { rowAction } from './ui';
+import { row, rowAction, rule } from './ui';
 // Both shortcuts are built by tools/build_shortcuts.py and signed on a Mac with `shortcuts sign --mode anyone`.
 export const SHORTCUTS = {
     share: { name: 'Add to your Q', url: '/add-to-your-q.shortcut' },
@@ -49,23 +48,36 @@ async function copyPending(text) {
 }
 // iPhone: Safari can't add a website to the share sheet, so a ready-made "Add to your Q" Shortcut (public/add-to-your-q.shortcut,
 // signed on a Mac with `shortcuts sign`) posts to /captures with a personal key it asks for on install.
-// One tap makes the key, copies it and opens the shortcut, so the person only has to paste when Shortcuts asks.
-export function GetShortcut({ which = 'share', onMade, compact }) {
+// Two taps, so nobody gets stranded: Get shortcut makes the key and copies it (a toast says so), then Open shortcut opens the file
+// in a new tab. From a home-screen app that leaves Q where it was, so the person can come back and copy the key again.
+// The key stays on the row, hidden until tapped; tapping shows it and copies it again.
+export function GetShortcut({ which = 'share', title, sub, first, onMade, toast }) {
     const { name, url } = SHORTCUTS[which];
     const [key, setKey] = useState('');
-    const [msg, setMsg] = useState('');
+    const [shown, setShown] = useState(false);
+    const [busy, setBusy] = useState(false);
     function get() {
-        const made = key ? Promise.resolve(key) : inputs.newToken(name).then((t) => t.token);
+        setBusy(true);
+        const made = inputs.newToken(name).then((t) => t.token);
         const copied = copyPending(made);
         made.then(async (k) => {
             setKey(k);
             onMade?.();
-            const ok = await copied;
-            setMsg(ok ? 'Your key is copied.' : 'Copy your key with the button below.');
-            window.location.href = url;
-        }).catch((e) => setMsg(e.message));
+            if (await copied)
+                toast('Key copied. Now tap Open shortcut.');
+            else {
+                setShown(true);
+                toast('Couldn\'t copy. Tap your key to copy it.');
+            }
+        }).catch((e) => toast(e.message)).finally(() => setBusy(false));
     }
-    if (compact && !key)
-        return _jsx("button", { onClick: get, className: rowAction, children: "Get shortcut" });
-    return (_jsxs("div", { className: "flex flex-col gap-sm", children: [_jsx("button", { onClick: get, className: "flex h-10 items-center self-start rounded-sm bg-[var(--fg)] px-md font-medium text-[var(--ground)]", children: _jsxs("span", { children: ["Get the ", name.slice(0, -1), _jsx(QMark, {}), " shortcut"] }) }), key && (_jsxs("div", { className: "flex flex-col gap-sm rounded-sm bg-[var(--panel)] p-md shadow-inset-subtle", children: [_jsxs("p", { children: [_jsx("strong", { className: "font-medium", children: "This is your key." }), " ", msg, " When the shortcut asks for your key, paste it there."] }), _jsx("code", { className: "font-mono break-all select-all", children: key }), _jsx("button", { onClick: () => copyText(key).then((ok) => setMsg(ok ? 'Your key is copied.' : 'Press and hold the key, then tap Copy.')), className: "h-10 self-start rounded-sm border border-[var(--fg)] px-md font-medium", children: "Copy key" }), _jsx("p", { className: "text-sm text-[var(--fg-2)]", children: "Keep it private. It's shown only this once." })] })), !key && msg && _jsx("p", { role: "status", className: "text-sm", children: msg })] }));
+    function copyAgain() {
+        setShown(true);
+        copyText(key).then((ok) => toast(ok ? 'Key copied' : 'Press and hold the key, then tap Copy.'));
+    }
+    return (_jsxs("div", { className: first ? '' : rule, children: [_jsxs("div", { className: `${row} py-md`, children: [_jsxs("span", { className: "flex min-w-0 flex-col gap-[2px]", children: [_jsx("span", { children: title }), _jsx("span", { className: "text-sm text-[var(--fg-2)]", children: sub })] }), key
+                        ? _jsxs("a", { href: url, target: "_blank", rel: "noopener", className: `${rowAction} flex items-center gap-xs`, children: ["Open shortcut", external] })
+                        : _jsx("button", { onClick: get, disabled: busy, className: rowAction, children: busy ? 'Making key…' : 'Get shortcut' })] }), key && (_jsxs("button", { onClick: copyAgain, "aria-label": shown ? `Your key ${key}. Tap to copy` : 'Show and copy your key', className: "mx-lg mb-md flex w-[calc(100%-40px)] items-center justify-between gap-md rounded-[16px] bg-[var(--panel)] px-md py-sm text-left", children: [_jsxs("span", { className: "flex min-w-0 flex-col gap-[2px]", children: [_jsx("span", { className: "text-sm text-[var(--fg-2)]", children: shown ? 'Your key · tap to copy again' : 'Your key · tap to show and copy' }), _jsx("code", { className: "font-mono break-all select-all", children: shown ? key : `${'•'.repeat(12)}${key.slice(-4)}` })] }), copyIcon] }))] }));
 }
+const external = _jsx("svg", { width: "12", height: "12", viewBox: "0 0 14 14", fill: "none", "aria-hidden": "true", children: _jsx("path", { d: "M4 10L10 4M5 4h5v5", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }) });
+export const copyIcon = _jsxs("svg", { width: "17", height: "17", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinejoin: "round", "aria-hidden": "true", className: "shrink-0", children: [_jsx("rect", { x: "8", y: "8", width: "12", height: "12", rx: "3" }), _jsx("path", { d: "M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" })] });
