@@ -311,8 +311,9 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
       select c.id, c.source, c.status, c.captured_at, c.processed_at, c.ig_post_url, c.note, c.image_path,
              (select count(*)::int from catch.sightings s where s.capture_id = c.id and s.entity_id is not null) as items
       from catch.captures c
-      where c.owner_id = ${caller.userId}
-         or c.id in (select capture_id from catch.capture_senders where user_id = ${caller.userId})
+      where (c.owner_id = ${caller.userId}
+         or c.id in (select capture_id from catch.capture_senders where user_id = ${caller.userId}))
+        and c.source <> 'export' -- a backlog would fill this list; it has its own toast
       order by c.captured_at desc limit 30`;
     const urls = await signImages(rows.map((r) => r.image_path));
     return {
