@@ -11,11 +11,15 @@ export function Popover({ trigger, label, align = 'left', children }) {
             return;
         const close = (e) => { if (!box.current?.contains(e.target))
             setOpen(false); };
-        const esc = (e) => { if (e.key === 'Escape')
-            setOpen(false); };
+        // Escape closes just the menu, not the sheet it sits in.
+        const esc = (e) => { if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+        } };
         document.addEventListener('pointerdown', close);
-        document.addEventListener('keydown', esc);
-        return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
+        document.addEventListener('keydown', esc, true);
+        return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc, true); };
     }, [open]);
     // The open menu hangs off its row: the pill (or the Showing row) loses its bottom corners and the menu
     // continues it, full width, square at the top and rounded at the bottom.

@@ -195,6 +195,8 @@ export default function App() {
   return (
     <PullToRefresh onRefresh={refresh} enabled={listing && !open}>
     <div className={`mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl ${listing ? 'pb-[140px]' : ''}`}>
+      {/* On lists, the top bar and the category tabs stay put while the cards scroll under them. */}
+      <div className={listing ? 'sticky top-0 z-20 -mx-md -mt-lg flex flex-col gap-lg bg-[var(--ground)] px-md pt-lg pb-sm tablet:-mx-lg tablet:px-lg desktop:-mx-xl desktop:px-xl' : 'contents'}>
       {view.kind === 'profile' ? (
         // Account takes the whole screen; × goes home.
         <header className="flex items-center justify-end">
@@ -231,6 +233,7 @@ export default function App() {
           })}
         </ul>
       </nav>}
+      </div>
 
       {listing && (
         // Same gap above the Showing line as below it (gap-xl here and in the page column).
