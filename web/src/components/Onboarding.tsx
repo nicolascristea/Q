@@ -34,7 +34,7 @@ export function Onboarding({ initial, onDone }: { initial: { first: string; last
     <main className="mx-auto flex min-h-screen max-w-[440px] flex-col justify-center gap-xl px-md py-xl">
       <Logo size={48} />
       <div className="flex flex-col gap-xs">
-        <h1 className="text-[38px] leading-tight font-light tracking-[-1px]">Welcome to Q</h1>
+        <h1 className="text-[38px] leading-tight font-light tracking-[-1px]">Welcome to your Q</h1>
         <p className="text-[var(--fg-2)]">Your name, and where you live. That's it.</p>
       </div>
       <form onSubmit={save} className="flex flex-col gap-lg">
@@ -53,7 +53,7 @@ export function Onboarding({ initial, onDone }: { initial: { first: string; last
         </label>
         {msg && <p role="status" className="text-sm">{msg}</p>}
         <button disabled={busy || !first.trim()} className="h-11 rounded-sm bg-[var(--fg)] text-base font-medium text-[var(--ground)] disabled:opacity-60">
-          {busy ? 'Saving…' : 'Start using Q'}
+          {busy ? 'Saving…' : 'Start my Q'}
         </button>
       </form>
     </main>

@@ -4,20 +4,20 @@ import type { Sources } from '../lib/queue';
 import { Check, Popover } from './Popover';
 
 const STATUSES: { id: Item['status']; label: string }[] = [
-  { id: 'to_do', label: 'To Do' }, { id: 'done', label: 'Done' }, { id: 'dismissed', label: 'Skipped' },
+  { id: 'to_do', label: 'To do' }, { id: 'done', label: 'Done' }, { id: 'dismissed', label: 'Skipped' },
 ];
 const link = 'font-medium text-[var(--fg)] underline decoration-1 underline-offset-4 hover:decoration-2';
 const menuButton = (label: string) => (open: boolean, toggle: () => void): ReactNode => (
   <button onClick={toggle} aria-expanded={open} aria-haspopup="true" className={link}>{label}</button>
 );
 
-// "Showing the To Do queue for Everyone": "To Do" opens the status switcher, "Everyone" the queue switcher.
+// "Showing To do for Everyone": "To do" opens the status switcher, "Everyone" the queue switcher.
 // In search there is no status, so it reads "Showing results for Everyone". Empty sources means every queue.
 export function ShowingLine({ groups, sources, onSources, status, onStatus, count }: {
   groups: { id: string; name: string }[]; sources: Sources; onSources: (s: Sources) => void;
   status: Item['status'] | null; onStatus: (s: Item['status']) => void; count: number;
 }) {
-  const options = [{ id: 'mine', label: 'My queue', short: 'Me' }, ...groups.map((g) => ({ id: g.id, label: g.name, short: g.name }))];
+  const options = [{ id: 'mine', label: 'My Q', short: 'Me' }, ...groups.map((g) => ({ id: g.id, label: g.name, short: g.name }))];
   const all = sources.length === 0 || options.every((o) => sources.includes(o.id));
   const who = all ? 'Everyone' : options.filter((o) => sources.includes(o.id)).map((o) => o.short).join(', ') || 'nobody';
   function toggle(id: string) {
@@ -31,7 +31,6 @@ export function ShowingLine({ groups, sources, onSources, status, onStatus, coun
       Showing{' '}
       {status && statusLabel ? (
         <>
-          the{' '}
           <Popover label="Status" trigger={menuButton(statusLabel)}>
             {(close) => STATUSES.map((s) => (
               <button key={s.id} onClick={() => { onStatus(s.id); close(); }} aria-pressed={s.id === status}
@@ -39,13 +38,12 @@ export function ShowingLine({ groups, sources, onSources, status, onStatus, coun
                 {s.label}
               </button>
             ))}
-          </Popover>{' '}
-          queue
+          </Popover>
         </>
       ) : 'results'}
       {' '}for{' '}
       {groups.length > 0 ? (
-        <Popover label="Queues to show" align="right" trigger={menuButton(who)}>
+        <Popover label="Whose Q to show" align="right" trigger={menuButton(who)}>
           {() => (
             <>
               {options.map((o) => <Check key={o.id} checked={all || sources.includes(o.id)} onChange={() => toggle(o.id)}>{o.label}</Check>)}

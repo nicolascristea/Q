@@ -299,7 +299,7 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
         where user_id = ${caller.userId} and revoked_at is null order by created_at desc` };
     }
     if (req.method === 'POST' && !path[1]) {
-      const name = String(body.name ?? '').trim().slice(0, 60) || 'Send to Q';
+      const name = String(body.name ?? '').trim().slice(0, 60) || 'Add to your Q';
       const scope = body.scope === 'read' ? 'read' : 'read_write';
       const raw = new Uint8Array(24);
       crypto.getRandomValues(raw);

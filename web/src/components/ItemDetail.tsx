@@ -51,7 +51,7 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                   {KINDS.map((k) => <option key={k.id} value={k.id}>{k.label} · {k.tab}</option>)}
                 </select>
               </label>
-              {!item.saved && <button onClick={() => act(() => api.save(item.id))} className="h-9 rounded-sm px-md text-sm ring-1 ring-[var(--label)]">Save to my pile</button>}
+              {!item.saved && <button onClick={() => act(() => api.save(item.id))} className="h-9 rounded-sm px-md text-sm ring-1 ring-[var(--label)]">Add to your Q</button>}
               {groups.map((g) => {
                 const mine = item.shares?.some((s) => s.group_id === g.id && s.mine);
                 return (

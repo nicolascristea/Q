@@ -5,7 +5,7 @@ import { inputs, type Capture } from '../lib/api';
 const STATUS: Record<Capture['status'], string> = {
   new: 'Waiting to be read',
   processing: 'Being read',
-  done: 'Read',
+  done: 'In your Q',
   no_items: 'Nothing found',
   error: "Couldn't read",
 };
@@ -63,8 +63,8 @@ export function Add({ fromShare }: { fromShare: boolean }) {
       const dupes = r.results.filter((x) => x.status === 'already_caught').length;
       const problems = r.results.filter((x) => x.error).map((x) => x.error);
       setMsg([
-        r.queued ? `Sent ${r.queued}. Q reads new catches once a day.` : '',
-        dupes ? `${dupes} already in Q, added to your pile.` : '',
+        r.queued ? `Added ${r.queued} to your Q. ${r.queued === 1 ? 'It' : 'They'}'ll show up in a few minutes.` : '',
+        dupes ? `${dupes} ${dupes === 1 ? 'was' : 'were'} already in Q, so ${dupes === 1 ? "it's" : "they're"} in your Q now.` : '',
         ...problems,
       ].filter(Boolean).join(' '));
       setLink(''); setNote(''); setFiles([]);
@@ -80,8 +80,8 @@ export function Add({ fromShare }: { fromShare: boolean }) {
   return (
     <section className="flex max-w-[600px] flex-col gap-xl">
       <form onSubmit={send} className="flex flex-col gap-md">
-        <h2 className="text-[32px] font-light tracking-[-1px] tablet:text-[38px]">Add to <QMark weight="light" /></h2>
-        <p className="text-[var(--fg-2)]">Screenshots of posts, or a link to a film, book, place or anything else. For Instagram, send a screenshot: <QMark /> can't open Instagram links without signing in.</p>
+        <h2 className="text-[32px] font-light tracking-[-1px] tablet:text-[38px]">Add to your <QMark weight="light" /></h2>
+        <p className="text-[var(--fg-2)]">Something to read, watch, listen to or visit: a screenshot of a post, or a link to a film, book or place. For Instagram, send a screenshot: <QMark /> can't open Instagram links without signing in.</p>
 
         <label htmlFor="add-files" className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">Screenshots</label>
         <input id="add-files" ref={picker} type="file" accept="image/*" multiple
@@ -104,15 +104,15 @@ export function Add({ fromShare }: { fromShare: boolean }) {
           className="h-10 rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]" />
 
         <button disabled={busy} className="h-10 rounded-sm bg-[var(--fg)] font-medium text-[var(--ground)] disabled:opacity-60">
-          {busy ? 'Sending…' : files.length > 1 ? `Send ${files.length} screenshots` : <>Send to <QMark weight="medium" scale={1.25} /></>}
+          {busy ? 'Adding…' : files.length > 1 ? `Add ${files.length} screenshots` : <>Add to your <QMark weight="medium" scale={1.25} /></>}
         </button>
-        {left !== null && <p className="text-sm text-[var(--fg-2)]">You can send {left} more today.</p>}
+        {left !== null && <p className="text-sm text-[var(--fg-2)]">You can add {left} more today.</p>}
         {msg && <p role="status">{msg}</p>}
       </form>
 
       {recent.length > 0 && (
         <div className="flex flex-col gap-sm">
-          <h3 className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">Recently sent</h3>
+          <h3 className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">Recently added</h3>
           <ul className="flex flex-col gap-sm">
             {recent.map((c) => (
               <li key={c.id} className="flex items-center gap-md rounded-sm bg-[var(--panel)] p-sm shadow-inset-subtle">
@@ -121,7 +121,7 @@ export function Add({ fromShare }: { fromShare: boolean }) {
                   : <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-sm text-[var(--fg-2)] ring-1 ring-[var(--fg-2)]">↗</span>}
                 <span className="min-w-0 flex-1 truncate">{c.ig_post_url ?? c.note ?? 'Screenshot'}</span>
                 <span className="shrink-0 text-sm text-[var(--fg-2)]">
-                  {STATUS[c.status]}{c.status === 'done' && c.items ? ` · ${c.items} ${c.items === 1 ? 'item' : 'items'}` : ''}
+                  {STATUS[c.status]}{c.status === 'done' && c.items ? ` · ${c.items} ${c.items === 1 ? 'thing' : 'things'}` : ''}
                 </span>
               </li>
             ))}

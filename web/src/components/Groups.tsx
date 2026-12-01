@@ -37,12 +37,12 @@ export function Groups() {
     <section className="flex max-w-[450px] flex-col gap-lg">
       <h2 className="text-[32px] font-light tracking-[-1px] tablet:text-[38px]">Groups</h2>
       <p className="text-[var(--fg-2)]">
-        Anything shared with a group shows in everyone's pile, marked with who shared it. Open an item to share it or make it private. To bring someone onto Q, make a group and invite their email: they get their own pile and see what the group shares.
+        Share your Q with a group, and see what they add to theirs. Anything shared shows in everyone's Q, marked with who added it. Open a thing to share it or keep it private. To invite friends to your Q, make a group and add their email: they get their own Q too.
       </p>
 
       {list && list.length > 0 && sharing !== undefined && (
         <div className="flex flex-col gap-sm">
-          <span id="share-default" className={label}>Share my new catches with</span>
+          <span id="share-default" className={label}>Share my Q with</span>
           <div role="group" aria-labelledby="share-default" className="flex flex-wrap gap-sm">
             {[...list.map((g) => ({ id: g.id as string | null, name: g.name })), { id: null, name: 'Nobody' }].map((o) => (
               <button key={o.id ?? 'none'} onClick={() => choose(o.id)} aria-pressed={sharing === o.id}
@@ -52,12 +52,12 @@ export function Groups() {
             ))}
           </div>
           <p className="text-sm text-[var(--fg-2)]">
-            {sharing ? 'Anything Q reads from your screenshots is shared automatically. To keep one to yourself, open it and tap Shared to make it private.' : 'Nothing is shared unless you share it yourself.'}
+            {sharing ? 'Everything you add is shared automatically. To keep one to yourself, open it and tap Shared.' : 'Nothing is shared unless you share it yourself.'}
           </p>
         </div>
       )}
 
-      {list && list.length === 0 && <p className="text-[var(--fg-2)]">You're not in a group yet.</p>}
+      {list && list.length === 0 && <p className="text-[var(--fg-2)]">You're not in a group yet. Make one to share your Q with friends.</p>}
       {list?.map((g) => {
         const owner = g.role === 'owner';
         return (
@@ -92,11 +92,11 @@ export function Groups() {
                 run(async () => {
                   const r = await groupsApi.invite(g.id, email);
                   setEmails({ ...emails, [g.id]: '' });
-                  if (r.status === 'added') setMsg(`${email} is already on Q, so they're in ${g.name} now.`);
+                  if (r.status === 'added') setMsg(`${email} already has a Q, so they're in ${g.name} now.`);
                   else { setMsg(`Invited ${email}. They can sign in at q.selflux.com with that address.`); setTell({ email, group: g.name }); }
                 });
               }}>
-                <label htmlFor={`invite-${g.id}`} className={label}>Invite by email</label>
+                <label htmlFor={`invite-${g.id}`} className={label}>Invite friends to your Q</label>
                 <div className="flex gap-sm">
                   <input id={`invite-${g.id}`} type="email" inputMode="email" autoComplete="off" value={emails[g.id] ?? ''}
                     onChange={(ev) => setEmails({ ...emails, [g.id]: ev.target.value })} placeholder="name@example.com" className={field} />
@@ -114,7 +114,7 @@ export function Groups() {
 
       <form className="flex flex-col gap-xs" onSubmit={(ev) => {
         ev.preventDefault();
-        if (newName.trim()) run(async () => { await groupsApi.create(newName.trim()); setNewName(''); }, `Made ${newName.trim()}. Invite people to it above.`);
+        if (newName.trim()) run(async () => { await groupsApi.create(newName.trim()); setNewName(''); }, `Made ${newName.trim()}. Invite friends to it above.`);
       }}>
         <label htmlFor="new-group" className={label}>New group</label>
         <div className="flex gap-sm">
@@ -126,7 +126,7 @@ export function Groups() {
       {msg && <p role="status" className="text-sm">{msg}</p>}
       {tell && (
         <a className={`self-start ${quiet}`}
-          href={`mailto:${encodeURIComponent(tell.email)}?subject=${encodeURIComponent("You're invited to Q")}&body=${encodeURIComponent(`I've added you to "${tell.group}" on Q. Sign in at https://q.selflux.com/invite/ with this email address (${tell.email}) and you'll get a code to log in. You can save things of your own and see what the group shares.`)}`}>
+          href={`mailto:${encodeURIComponent(tell.email)}?subject=${encodeURIComponent('Join my Q')}&body=${encodeURIComponent(`I've invited you to share my Q in "${tell.group}". Q is a queue of things to read, watch, listen to and visit. Sign in at https://q.selflux.com/invite/ with this email address (${tell.email}) and you'll get a code. You'll have your own Q, and see what the group adds.`)}`}>
           Tell {tell.email} by email
         </a>
       )}
