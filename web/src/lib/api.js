@@ -41,6 +41,7 @@ export const account = {
     addHome: (label, address, at) => call('/homes', { method: 'POST', body: JSON.stringify({ label, address, ...(at ?? {}) }) }),
     removeHome: (id) => call(`/homes/${id}/delete`, { method: 'POST' }),
     setSharing: (group_id) => call('/me/sharing', { method: 'POST', body: JSON.stringify({ group_id }) }),
+    setTabOrder: (order) => call('/me/tab-order', { method: 'POST', body: JSON.stringify({ order }) }),
     saveProfile: (p) => call('/me/profile', { method: 'POST', body: JSON.stringify(p) }),
 };
 export const API_BASE = BASE;

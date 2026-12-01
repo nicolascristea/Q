@@ -350,7 +350,7 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
 
   // GET /me
   if (req.method === 'GET' && path[0] === 'me') {
-    const [m] = await sql`select user_id, display_name, first_name, last_name, onboarded_at, local_miles, road_trip_miles, share_group_id from catch.members where user_id = ${caller.userId}`;
+    const [m] = await sql`select user_id, display_name, first_name, last_name, onboarded_at, local_miles, road_trip_miles, share_group_id, tab_order from catch.members where user_id = ${caller.userId}`;
     const { homes } = await homesAndRanges(caller.userId);
     const groups = await sql`select g.id, g.name, gm.role from catch.groups g join catch.group_members gm on gm.group_id = g.id where gm.user_id = ${caller.userId}`;
     return { member: m, homes, groups, tabs: TABS };
@@ -393,6 +393,15 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
     }
     await sql`update catch.members set share_group_id = ${groupId} where user_id = ${caller.userId}`;
     return { ok: true, share_group_id: groupId };
+  }
+
+  // POST /me/tab-order {order: string[]}  — the tabs in the order this person wants them, left to right. Unknown ids are dropped.
+  if (req.method === 'POST' && path[0] === 'me' && path[1] === 'tab-order') {
+    write();
+    if (!Array.isArray(body.order)) throw new HttpError(400, 'order must be an array of tab ids');
+    const order = [...new Set(body.order.map(String))].filter((id) => (TABS as readonly string[]).includes(id));
+    await sql`update catch.members set tab_order = ${order} where user_id = ${caller.userId}`;
+    return { ok: true, tab_order: order };
   }
 
   // GET /pile?tab=&status=&tag=   and   GET /search?q=

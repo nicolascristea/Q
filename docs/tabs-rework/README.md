@@ -12,9 +12,13 @@ Articles and Content are replaced by three tabs, and Articles stays as the perso
 
 Shared topic list for Products, Apps and Tips: ai, work, design, dev, health, mind, home, garden, food, car, money, travel, outdoors, local, maps, tech, style.
 
+## Tab order
+
+A pencil after the last tab opens a full-screen list. Drag a tab by its handle (or focus the handle and use the arrow keys), then Save new order; Close cancels. The order is saved on the account (`members.tab_order`, `POST /me/tab-order`) with a copy in the browser, so it works before the API is deployed. Tabs added later appear at the end. The Q logo opens your first tab.
+
 ## Rollout order (each step needs Nick's yes)
 
-1. Apply `supabase/migrations/20261201200000_q_recipe_tip_game_kinds.sql`.
+1. Apply `supabase/migrations/20261201200000_q_food_apps_tips_tab_order.sql` (new kinds, plus `members.tab_order`).
 2. Run `refile-items.sql` (92 updates from the item map and Nick's picks, plus three rules for Dea's backlog once its lane finishes).
 3. Deploy q-api and merge the web change together, so no item points at a tab the web doesn't know.
 4. Update the catch prompt (below) in `~/code/q-catch/mac-mini/catch-prompt.md` and copy it to `~/catch/catch-prompt.md`.

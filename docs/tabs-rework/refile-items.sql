@@ -1,4 +1,4 @@
--- Re-file items for the Food / Apps / Tips tabs (Dec 1). Run AFTER migration 20261201200000_q_recipe_tip_game_kinds.sql.
+-- Re-file items for the Food / Apps / Tips tabs (Dec 1). Run AFTER migration 20261201200000_q_food_apps_tips_tab_order.sql.
 -- Built from /mnt/project-files/q-ia/q-ia-item-map-2026-12-01.tsv plus Nick's picks in the doc table 'Edge cases to steer'.
 -- Not run yet: needs Nick's yes. Deletes are left to Nick in the app (Luffu, World Cup tickets, two match highlights).
 begin;

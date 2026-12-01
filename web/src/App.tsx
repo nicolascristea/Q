@@ -13,7 +13,8 @@ import { BottomNav } from './components/BottomNav';
 import { AddSheet } from './components/AddSheet';
 import { BacklogToast } from './components/BacklogToast';
 import { Avatar, HelpButton, GroupsButton, initials } from './components/TopBarIcons';
-import { countOf, sentence, TABS, type TabId } from './lib/tabs';
+import { countOf, orderTabs, sentence, TABS, type TabId } from './lib/tabs';
+import { TabOrder, pencil } from './components/TabOrder';
 import { SignIn } from './components/SignIn';
 import { ItemCard } from './components/ItemCard';
 import { ItemDetail } from './components/ItemDetail';
@@ -72,6 +73,15 @@ export default function App() {
   const [version, setVersion] = useState(0);
   const [homes, setHomes] = useState<Home[]>([]);
   const [me, setMe] = useState<Me | null>(null);
+  // Your own tab order: saved on your account, with a copy in this browser so it shows before /me answers.
+  const [tabOrder, setTabOrder] = useState<string[] | null>(() => { try { return JSON.parse(localStorage.getItem('q-tab-order') ?? 'null'); } catch { return null; } });
+  const [ordering, setOrdering] = useState(false);
+  const tabs = orderTabs(tabOrder);
+  const saveTabOrder = (order: string[]) => {
+    setTabOrder(order); setOrdering(false);
+    try { localStorage.setItem('q-tab-order', JSON.stringify(order)); } catch { /* private mode */ }
+    account.setTabOrder(order).catch(() => { /* kept in this browser; the account copy catches up next save */ });
+  };
   const [here, setHere] = useState<Point | null>(null);
   const [distance, setDistance] = useState(loadDistance);
   const updateDistance = (d: DistancePrefs) => { setDistance(d); saveDistance(d); };
@@ -182,7 +192,7 @@ export default function App() {
   useEffect(() => { if (session) groupsApi.list().then((r) => setGroups(r.groups)).catch(() => setGroups([])); }, [session, view.kind]);
 
   const loadMe = useCallback(() => {
-    if (session) account.me().then((m) => { setMe(m); setHomes(m.homes); }).catch(() => setHomes([]));
+    if (session) account.me().then((m) => { setMe(m); setHomes(m.homes); if (m.member?.tab_order?.length) setTabOrder(m.member.tab_order); }).catch(() => setHomes([]));
   }, [session]);
   useEffect(() => { loadMe(); }, [loadMe, view.kind]);
 
@@ -312,7 +322,7 @@ export default function App() {
         // Help on the left, the Q in the middle (home), Shared Qs and you on the right.
         <header className="grid grid-cols-[1fr_auto_1fr] items-center">
           <span className="justify-self-start"><HelpButton onClick={() => goPage({ kind: 'help' })} current={false} /></span>
-          <button onClick={() => goTab('places')} className="leading-none" aria-label="Q home"><Logo size={36} /></button>
+          <button onClick={() => goTab(tabs[0].id)} className="leading-none" aria-label="Q home"><Logo size={36} /></button>
           <span className="flex items-center gap-xs justify-self-end">
             <GroupsButton onClick={() => goPage({ kind: 'groups' })} current={false} />
             <span className="ml-xs"><Avatar text={initials(me?.member.first_name, me?.member.last_name, me?.member.display_name || email)}
@@ -322,8 +332,8 @@ export default function App() {
       )}
 
       {listing && <nav aria-label="Tabs" className="-mx-md overflow-x-auto px-md">
-        <ul className="flex gap-lg whitespace-nowrap">
-          {TABS.map((t) => {
+        <ul className="flex items-start gap-lg whitespace-nowrap">
+          {tabs.map((t) => {
             const active = tabId === t.id;
             return (
               <li key={t.id}>
@@ -334,8 +344,13 @@ export default function App() {
               </li>
             );
           })}
+          <li>
+            <button onClick={() => setOrdering(true)} aria-label="Change the order of the tabs" title="Order tabs"
+              className="flex h-7 w-7 items-center justify-center text-[var(--fg-2)] transition-colors duration-200 hover:text-[var(--fg)]">{pencil}</button>
+          </li>
         </ul>
       </nav>}
+      {ordering && <TabOrder order={tabs.map((t) => t.id)} onSave={saveTabOrder} onClose={() => setOrdering(false)} />}
       </div>
 
       {listing && (
@@ -439,7 +454,7 @@ export default function App() {
           ) : (
             <>
               <h2 className="text-[32px] font-light tracking-[-1px]">{countOf(results.length)} matching “{searchQ}”</h2>
-              {TABS.filter((t) => results.some((i) => i.tab === t.id)).map((t) => (
+              {tabs.filter((t) => results.some((i) => i.tab === t.id)).map((t) => (
                 <section key={t.id} className="flex flex-col gap-md">
                   <h3 className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">{sentence(t.many)}</h3>
                   {grid(results.filter((i) => i.tab === t.id))}

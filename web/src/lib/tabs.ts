@@ -18,6 +18,12 @@ export const TABS = [
 ] as const;
 export type TabId = (typeof TABS)[number]['id'];
 
+// The tabs in someone's own order: the ids they saved first, then any tab they haven't placed yet (new ones) in the default order.
+export function orderTabs(saved?: readonly string[] | null): (typeof TABS)[number][] {
+  const known = (saved ?? []).filter((id, i, a) => TABS.some((t) => t.id === id) && a.indexOf(id) === i);
+  return [...known.map((id) => TABS.find((t) => t.id === id)!), ...TABS.filter((t) => !known.includes(t.id))];
+}
+
 // "3 places to visit", "1 done book to read", "2 things". `adj` slots in after the number.
 export function countOf(n: number, tab?: TabId | null, adj?: string): string {
   const t = tab ? TABS.find((x) => x.id === tab) : undefined;
