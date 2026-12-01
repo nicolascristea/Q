@@ -114,13 +114,33 @@ export async function uploadsFromForm(form: FormData): Promise<Upload[]> {
   const str = (k: string) => { const v = form.get(k); return typeof v === 'string' ? v : null; };
   const url = firstLink(str('url'), str('text'), str('title'));
   const text = str('text');
-  const files = form.getAll('file').filter((f): f is File => f instanceof File && f.size > 0);
+  // Keep only real images. The Send to Q Shortcut sends whatever was shared as a file too, so a shared web page
+  // arrives as HTML alongside its link in `text`; dropping it turns the share into a link-only capture.
+  const images: Upload[] = [];
+  for (const f of form.getAll('file')) {
+    if (!(f instanceof File) || f.size === 0 || images.length >= 20) continue;
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const type = imageType(bytes) ?? (IMAGE_TYPES[f.type] ? f.type : null);
+    if (type) images.push({ bytes, type, url, note: null });
+  }
   // Shared text only becomes a note for link-only shares; with images it is usually a file name.
-  const note = str('note') ?? (files.length === 0 && text && text.trim() !== url ? text : null);
-  if (files.length === 0) return [{ url, note }];
-  return await Promise.all(files.slice(0, 20).map(async (f) => ({
-    bytes: new Uint8Array(await f.arrayBuffer()), type: f.type || 'image/jpeg', url, note,
-  })));
+  const note = str('note') ?? (images.length === 0 && text && text.trim() !== url ? text : null);
+  if (images.length === 0) return [{ url, note }];
+  return images.map((i) => ({ ...i, note }));
+}
+
+// Works out an image's type from its first bytes, since shared files often come labelled wrongly or not at all.
+export function imageType(b: Uint8Array): string | null {
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  const ascii = (from: number, to: number) => String.fromCharCode(...b.slice(from, to));
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
+  if (ascii(4, 8) === 'ftyp') {
+    const brand = ascii(8, 12);
+    if (['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx'].includes(brand)) return 'image/heic';
+    if (['mif1', 'msf1'].includes(brand)) return 'image/heif';
+  }
+  return null;
 }
 
 // Email-in via Postmark inbound: people email or forward screenshots and links to the Q address.
