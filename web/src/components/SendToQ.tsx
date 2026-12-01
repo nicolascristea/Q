@@ -5,6 +5,24 @@ import { inputs, type Token } from '../lib/api';
 
 export const SHORTCUT_URL = '/send-to-q.shortcut';
 
+// iOS Safari (and home-screen apps) can refuse navigator.clipboard, so fall back to selecting a hidden field and copying.
+async function copyText(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through */ }
+  const el = document.createElement('textarea');
+  el.value = text;
+  el.setAttribute('readonly', '');
+  el.style.position = 'fixed';
+  el.style.opacity = '0';
+  el.style.fontSize = '16px'; // keeps iOS from zooming
+  document.body.appendChild(el);
+  el.focus();
+  el.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  el.remove();
+  return ok;
+}
+
 const label = 'text-sm tracking-[0.08em] uppercase text-[var(--label)]';
 
 // iPhone: Safari can't add a website to the share sheet, so a ready-made "Send to Q" Shortcut (public/send-to-q.shortcut,
@@ -41,7 +59,7 @@ export function SendToQ() {
             {fresh ? (
               <div className="flex flex-col gap-xs rounded-sm bg-[var(--panel)] p-md shadow-inset-subtle">
                 <code className="font-mono break-all select-all">{fresh}</code>
-                <button onClick={() => navigator.clipboard?.writeText(fresh).then(() => setMsg('Copied. Now get the shortcut.'))}
+                <button onClick={() => copyText(fresh).then((ok) => setMsg(ok ? 'Copied. Now get the shortcut.' : 'Couldn\'t copy. Press and hold the key above, then tap Copy.'))}
                   className="h-10 self-start rounded-sm bg-[var(--fg)] px-md font-medium text-[var(--ground)]">Copy key</button>
               </div>
             ) : (
