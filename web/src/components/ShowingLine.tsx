@@ -9,7 +9,7 @@ const menuButton = (label: string) => (open: boolean, toggle: () => void): React
   </button>
 );
 
-// "Showing 42 places to visit from your Q" / "… from 3 Qs". The Qs open a picker where every Q starts ticked
+// "Your Q has 42 places to visit" / "3 Qs have …". The Qs lead, so their menu sits at the left, away from Sort. The Qs open a picker where every Q starts ticked
 // (a blended list) and you untick the ones to hide. Empty sources means every Q; ['-'] means none.
 export function ShowingLine({ groups, sources, onSources, count, tab }: {
   groups: { id: string; name: string }[]; sources: Sources; onSources: (s: Sources) => void;
@@ -18,15 +18,13 @@ export function ShowingLine({ groups, sources, onSources, count, tab }: {
   const options = [{ id: 'mine', label: 'Your Q' }, ...groups.map((g) => ({ id: g.id, label: g.name }))];
   const all = sources.length === 0 || options.every((o) => sources.includes(o.id));
   const picked = all ? options : options.filter((o) => sources.includes(o.id));
-  const from = picked.length === 0 ? 'no Qs' : picked.length > 1 ? `${picked.length} Qs` : picked[0].id === 'mine' ? 'your Q' : picked[0].label;
+  const from = picked.length === 0 ? 'No Qs' : picked.length > 1 ? `${picked.length} Qs` : picked[0].id === 'mine' ? 'Your Q' : picked[0].label;
+  const verb = picked.length === 1 ? 'has' : 'have';
   const phrase = countOf(count, tab);
   return (
     <div className="text-sm text-[var(--fg-2)]">
-      Showing{' '}
-      {phrase}
-      {' '}from{' '}
       {groups.length > 0 ? (
-        <Popover label="Which Qs to show" align="right" trigger={menuButton(from)}>
+        <Popover label="Which Qs to show" trigger={menuButton(from)}>
           {() => (
             <>
               {options.map((o) => {
@@ -48,7 +46,8 @@ export function ShowingLine({ groups, sources, onSources, count, tab }: {
             </>
           )}
         </Popover>
-      ) : 'your Q'}
+      ) : 'Your Q'}
+      {' '}{groups.length > 0 ? verb : 'has'}{' '}{phrase}
     </div>
   );
 }
