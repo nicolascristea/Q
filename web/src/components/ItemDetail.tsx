@@ -122,7 +122,7 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                           <Faces names={others.map((m) => m.name)} />
                           <span className="flex min-w-0 flex-1 flex-col">
                             <span className="font-medium">{g.name}</span>
-                            <span className="truncate text-sm text-[var(--fg-2)]">{others.length ? `${listNames(others.map((m) => m.name.split(' ')[0]))} and you` : 'Just you so far'}</span>
+                            <span className="truncate text-sm text-[var(--fg-2)]">{others.length ? listNames(others.map((m) => m.name.split(' ')[0])) : 'Just you so far'}</span>
                           </span>
                           <span aria-hidden="true" className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ${on ? 'bg-[var(--label)] text-[var(--ground)]' : 'ring-1 ring-[var(--fg-2)]'}`}>
                             {on && <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
@@ -256,7 +256,8 @@ function Faces({ names }: { names: string[] }) {
 }
 
 function listNames(xs: string[]): string {
-  return xs.length <= 2 ? xs.join(', ') : `${xs.slice(0, 2).join(', ')}, ${xs.length - 2} more`;
+  // "Teo, Dea and you" / "Sam, Priya and 4 more" (you included).
+  return xs.length <= 2 ? `${xs.join(', ')} and you` : `${xs.slice(0, 2).join(', ')} and ${xs.length - 1} more`;
 }
 
 function linkLabel(k: string): string {
