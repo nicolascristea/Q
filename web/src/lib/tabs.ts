@@ -11,6 +11,7 @@ export const TABS = [
   { id: 'experiences', label: 'Experiences', one: 'experience to try', many: 'experiences to try' },
   { id: 'design', label: 'Art & Design', one: 'piece of art or design to see', many: 'art and design to see' },
   { id: 'products', label: 'Products', one: 'product to check out', many: 'products to check out' },
+  { id: 'style', label: 'Style', one: 'look to try', many: 'looks to try' },
   { id: 'articles', label: 'Articles', one: 'article to read', many: 'articles to read' },
   { id: 'content', label: 'Content', one: 'thing to check out', many: 'things to check out' },
 ] as const;

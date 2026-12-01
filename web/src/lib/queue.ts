@@ -55,7 +55,7 @@ export function savePrefs(p: { sources: Sources; sort: Sort }) {
 // Types (and product topics) come from the daily run as snake_case; show them as words.
 const LABELS: Record<string, string> = {
   diy: 'DIY', food_drink: 'Food & drink', ai: 'AI', ai_work: 'AI & work', scifi: 'Sci-fi', hiphop: 'Hip-hop',
-  maps_data: 'Maps & data', music_video: 'Music video', nonfiction: 'Non-fiction', dev: 'Dev',
+  maps_data: 'Maps & data', music_video: 'Music video', nonfiction: 'Non-fiction', dev: 'Dev', howto: 'How-to',
 };
 export function facetLabel(t: string): string {
   return LABELS[t] ?? t.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());

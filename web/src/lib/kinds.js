@@ -18,5 +18,6 @@ export const KINDS = [
     { id: 'article', label: 'Article', tab: 'Articles' },
     { id: 'product', label: 'Product', tab: 'Products' },
     { id: 'event', label: 'Event', tab: 'Events' },
+    { id: 'style', label: 'Style', tab: 'Style' },
     { id: 'other', label: 'Other', tab: 'Content' },
 ];
