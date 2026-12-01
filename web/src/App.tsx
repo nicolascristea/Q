@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
 import { api, account, groups as groupsApi, type Home, type Me, type Item, type PileResponse } from './lib/api';
@@ -24,10 +24,13 @@ import { PullToRefresh } from './components/PullToRefresh';
 import { CardSkeletons, Message, Skeleton, ghost, solid } from './components/ui';
 import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
+import { current, HOME, push, readHash, replace, samePage, type Loc, type Page } from './lib/nav';
 
-type View = { kind: 'tab'; tab: TabId } | { kind: 'search'; q: string } | { kind: 'groups' } | { kind: 'profile' } | { kind: 'help' };
+// Distance only means something for things you go to.
+const NEAR_TABS: TabId[] = ['places', 'events', 'experiences'];
 
 const fromShare = new URLSearchParams(window.location.search).has('share');
+const start = readHash();
 
 // A trip's name: the most common region in its stops' addresses (second-to-last address part).
 function tripName(items: Item[]): string {
@@ -48,16 +51,21 @@ function emptyText(tab: TabId): string {
 
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
-  const [view, setView] = useState<View>({ kind: 'tab', tab: 'places' });
+  const [view, setView] = useState<Page>(start.page);
   const [data, setData] = useState<PileResponse | null>(null);
   // Which list the data belongs to, so switching tabs shows a skeleton instead of the last tab's things.
   const [loadedKey, setLoadedKey] = useState('');
   const [error, setError] = useState('');
-  const [query, setQuery] = useState('');
-  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState(start.search ?? '');
+  const [searching, setSearching] = useState(!!start.search);
   // Where the + sits on screen, so the Add sheet can grow out of it. Something shared from another app opens it straight away.
   const [adding, setAdding] = useState<{ x: number; y: number } | null>(fromShare ? { x: window.innerWidth / 2, y: window.innerHeight - 58 } : null);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(start.open);
+  // Search results are laid over the page, so closing them shows exactly what was there before.
+  const [searchQ, setSearchQ] = useState<string | null>(start.search);
+  const [found, setFound] = useState<PileResponse | null>(null);
+  const [foundKey, setFoundKey] = useState('');
+  const [searchError, setSearchError] = useState('');
   // Bumped when the detail sheet changes something, so Account › Activity can reload.
   const [version, setVersion] = useState(0);
   const [homes, setHomes] = useState<Home[]>([]);
@@ -75,27 +83,93 @@ export default function App() {
   const pickEventView = (v: 'list' | 'calendar') => { setEventView(v); try { localStorage.setItem('q-event-view', v); } catch { /* private mode */ } };
   const updatePrefs = (p: { sources: Sources; sort: Sort }) => { setPrefs(p); savePrefs(p); };
 
+  // Every screen, detail, search and the Add sheet is a step in the browser history, so Back stays inside Q.
+  const loc: Loc = { page: view, open, search: searchQ, adding: !!adding };
+  const locRef = useRef(loc);
+  locRef.current = loc;
+  const restoreScroll = useRef<number | null>(null);
+  const show = (l: Loc) => {
+    setView(l.page); setOpen(l.open); setSearchQ(l.search);
+    setSearching(!!l.search); setQuery(l.search ?? '');
+    if (!l.adding) setAdding(null);
+  };
+  useEffect(() => {
+    // Mark where we start (and drop the ?share the iPhone shortcut opened with, keeping the screen).
+    const first = current() ?? { ...locRef.current, depth: 0 };
+    window.history.replaceState({ ...first, adding: false }, '', `${window.location.pathname}${window.location.hash || '#/places'}`);
+    const onPop = (e: PopStateEvent) => {
+      const s: Loc & { scrollY?: number } = (e.state as (Loc & { scrollY?: number }) | null) ?? readHash();
+      restoreScroll.current = s.scrollY ?? null;
+      show(s);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  // Coming back to a list lands where you left it.
+  useLayoutEffect(() => {
+    if (restoreScroll.current == null) return;
+    window.scrollTo(0, restoreScroll.current);
+    restoreScroll.current = null;
+  });
+  const go = (next: Partial<Loc>, how: 'push' | 'replace' = 'push') => {
+    const l = { ...locRef.current, ...next };
+    (how === 'push' ? push : replace)(l);
+    show(l);
+    if (how === 'push' && !next.open && !next.search && !next.adding) window.scrollTo(0, 0);
+  };
+  // Leave a step: if it's in the history, go back to it (so the address and Back stay in line); otherwise just close it.
+  const leave = (key: 'open' | 'search' | 'adding', fallback: Partial<Loc>) => {
+    const s = current();
+    if (s?.[key] && s.depth > 0) window.history.back();
+    else { const l = { ...locRef.current, ...fallback }; replace(l); show(l); }
+  };
+  // Tabs replace each other, so Back from a tab doesn't walk through every tab you looked at.
+  const goTab = (tab: TabId) => {
+    const page: Page = { kind: 'tab', tab };
+    if (samePage(page, view) && !searchQ && !open) return;
+    go({ page, open: null, search: null, adding: false }, view.kind === 'tab' ? 'replace' : 'push');
+  };
+  const goPage = (page: Page) => { if (!samePage(page, view)) go({ page, open: null, search: null, adding: false }); };
+  // × on Help, Shared Qs and Account: back to wherever you were, or home if you landed here directly.
+  const closePage = () => {
+    if ((current()?.depth ?? 0) > 0) window.history.back();
+    else go({ page: HOME, open: null, search: null, adding: false }, 'replace');
+  };
+  const openItem = (id: string) => go({ open: id });
+  const closeItem = () => leave('open', { open: null });
+  const runSearch = (q: string) => go({ search: q, open: null }, searchQ ? 'replace' : 'push');
+  const closeSearch = () => { setSearching(false); setQuery(''); if (searchQ) leave('search', { search: null }); };
+  const openAdd = (at: { x: number; y: number }) => { setSearching(false); setAdding(at); push({ ...locRef.current, adding: true }); };
+  const closeAdd = () => leave('adding', { adding: false });
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
     return () => data.subscription.unsubscribe();
   }, []);
 
-  // The item lists (a tab or a search) get the tabs, filters and the Add/Search bar; Help, Shared Qs and Account don't (tap the Q to go home).
-  const listing = view.kind === 'tab' || view.kind === 'search';
+  // The tabs get the category row, filters and the Add/Search bar; Help, Shared Qs and Account have a × instead.
+  const tabId = view.kind === 'tab' ? view.tab : null;
+  const listing = tabId !== null;
   const load = useCallback(async () => {
-    if (!session || !listing) return;
+    if (!session || !tabId) return;
     setError('');
-    const key = view.kind === 'tab' ? view.tab : `q:${view.q}`;
     try {
-      setData(view.kind === 'tab' ? await api.pile(view.tab) : await api.search(view.q));
-      setLoadedKey(key);
+      setData(await api.pile(tabId));
+      setLoadedKey(tabId);
     } catch (e) {
       setError(navigator.onLine ? (e as Error).message : 'offline');
       setData(null);
     }
-  }, [session, view, listing]);
+  }, [session, tabId]);
   useEffect(() => { load(); }, [load]);
+  const loadFound = useCallback(async () => {
+    if (!session || !searchQ) return;
+    setSearchError('');
+    try { setFound(await api.search(searchQ)); setFoundKey(searchQ); }
+    catch (e) { setSearchError(navigator.onLine ? (e as Error).message : 'offline'); setFound(null); }
+  }, [session, searchQ]);
+  useEffect(() => { loadFound(); }, [loadFound]);
   // Places and events without a position get one from this browser, a few at a time, so the distance filter can use them.
   useEffect(() => {
     if (!data) return;
@@ -111,12 +185,13 @@ export default function App() {
   useEffect(() => { loadMe(); }, [loadMe, view.kind]);
 
   // A type filter belongs to one list; clear it when you move to another tab or search.
-  const viewKey = view.kind === 'tab' ? view.tab : view.kind === 'search' ? `q:${view.q}` : view.kind;
+  const viewKey = tabId ?? view.kind;
   const loading = listing && !error && loadedKey !== viewKey;
+  const searchLoading = !!searchQ && !searchError && foundKey !== searchQ;
   useEffect(() => { setPickedTypes([]); }, [viewKey]);
 
   // Sign-in, the welcome and the top-nav pages (Help, Shared Qs, Account) are slate; each tab has its own colour.
-  const page = !session || me?.member.onboarded_at === null || (view.kind !== 'tab' && view.kind !== 'search') ? 'account' : view.kind === 'tab' ? view.tab : 'default';
+  const page = !session || me?.member.onboarded_at === null || !tabId ? 'account' : searchQ ? 'default' : tabId;
   useEffect(() => { document.body.dataset.page = page; }, [page]);
 
   if (session === undefined) return <main className="flex min-h-screen items-center justify-center"><LogoSpinner size={64} /></main>;
@@ -128,7 +203,7 @@ export default function App() {
   const email = session.user.email ?? '';
   const fullName = [me?.member.first_name, me?.member.last_name].filter(Boolean).join(' ') || me?.member.display_name || email;
 
-  const card = (i: Item) => <ItemCard key={i.id} item={i} onOpen={() => setOpen(i.id)} />;
+  const card = (i: Item) => <ItemCard key={i.id} item={i} onOpen={() => openItem(i.id)} />;
   const grid = (items: Item[]) => (
     <div className="grid grid-cols-1 gap-md min-[400px]:grid-cols-2 tablet:grid-cols-3 desktop:grid-cols-4">{items.map(card)}</div>
   );
@@ -170,15 +245,15 @@ export default function App() {
   // Drop selections for groups you're no longer in, then filter and sort on this device.
   const sources = prefs.sources.filter((s) => s === 'mine' || groups.some((g) => g.id === s));
   const inSource = (data?.items ?? []).filter((i) => inSources(i, sources));
-  // Distance applies only once a radius is chosen; items with no known position are left out then.
-  const radius = distance.radius;
+  // Distance applies only on Places, Events and Experiences, once a radius is chosen; items with no known position are left out then.
+  const near = tabId !== null && NEAR_TABS.includes(tabId);
+  const radius = near ? distance.radius : null;
   const originOk = distance.origin !== 'here' || here !== null;
   const nearby = radius != null && originOk
     ? inSource.filter((i) => { const d = distanceTo(i, distance.origin, homes, here); return d != null && d <= radius; })
     : inSource;
   const noPosition = radius != null && originOk ? inSource.filter((i) => distanceTo(i, distance.origin, homes, here) == null).length : 0;
   // Each tab can be narrowed by type (restaurant, festival, thriller…); Products by topic. Counted from what's in view.
-  const tabId = view.kind === 'tab' ? view.tab : null;
   const typeCounts = new Map<string, number>();
   if (tabId) for (const i of nearby) for (const t of facets(i, tabId)) typeCounts.set(t, (typeCounts.get(t) ?? 0) + 1);
   const types = [...typeCounts.entries()]
@@ -189,20 +264,23 @@ export default function App() {
   const inScope = activeTypes.length ? nearby.filter((i) => facets(i, tabId).some((f) => activeTypes.includes(f))) : nearby;
   const sorted = sortItems(inScope, prefs.sort);
   // Done and skipped things leave your own lists (they live in Account › Activity); search still finds them.
-  const items = view.kind === 'tab' ? sorted.filter((i) => i.status === 'to_do') : sorted;
+  const items = sorted.filter((i) => i.status === 'to_do');
+  // Search results: your Qs and sort apply, the tab's type and distance filters don't.
+  const results = sortItems((found?.items ?? []).filter((i) => inSources(i, sources)), prefs.sort);
   // Pull down on a phone to fetch the list again, so catches filed since the page opened show up.
   // Clear every filter on this list: all types, any distance, every Q.
-  const showEverything = () => { setPickedTypes([]); updateDistance({ ...distance, radius: null }); updatePrefs({ ...prefs, sources: [] }); };
+  const showEverything = () => { setPickedTypes([]); if (near) updateDistance({ ...distance, radius: null }); updatePrefs({ ...prefs, sources: [] }); };
   const refresh = () => Promise.all([load(), groupsApi.list().then((r) => setGroups(r.groups)).catch(() => {})]);
   return (
-    <PullToRefresh onRefresh={refresh} enabled={listing && !open}>
+    <>
+    <PullToRefresh onRefresh={refresh} enabled={listing && !open && !searchQ}>
     <div className={`mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl ${listing ? 'pb-[140px]' : ''}`}>
       {/* On lists, the top bar and the category tabs stay put while the cards scroll under them. */}
       <div className={listing ? 'sticky top-0 z-20 -mx-md -mt-lg flex flex-col gap-lg bg-[var(--ground)] px-md pt-lg pb-sm tablet:-mx-lg tablet:px-lg desktop:-mx-xl desktop:px-xl' : 'contents'}>
-      {view.kind === 'profile' ? (
-        // Account takes the whole screen; × goes home.
-        <header className="flex items-center justify-end">
-          <button onClick={() => setView({ kind: 'tab', tab: 'places' })} aria-label="Close account"
+      {!listing ? (
+        // Help, Shared Qs and Account take the whole screen; the × stays in reach as you scroll and goes back to where you were.
+        <header className="sticky top-0 z-20 -mx-md -mt-lg flex items-center justify-end bg-[var(--ground)] px-md pt-lg pb-sm tablet:-mx-lg tablet:px-lg desktop:-mx-xl desktop:px-xl">
+          <button onClick={closePage} aria-label={`Close ${view.kind === 'help' ? 'help' : view.kind === 'groups' ? 'shared Qs' : 'account'}`}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--panel)]">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
           </button>
@@ -210,12 +288,12 @@ export default function App() {
       ) : (
         // Help on the left, the Q in the middle (home), Shared Qs and you on the right.
         <header className="grid grid-cols-[1fr_auto_1fr] items-center">
-          <span className="justify-self-start"><HelpButton onClick={() => setView({ kind: 'help' })} current={view.kind === 'help'} /></span>
-          <button onClick={() => setView({ kind: 'tab', tab: 'places' })} className="leading-none" aria-label="Q home"><Logo size={36} /></button>
+          <span className="justify-self-start"><HelpButton onClick={() => goPage({ kind: 'help' })} current={false} /></span>
+          <button onClick={() => goTab('places')} className="leading-none" aria-label="Q home"><Logo size={36} /></button>
           <span className="flex items-center gap-xs justify-self-end">
-            <GroupsButton onClick={() => setView({ kind: 'groups' })} current={view.kind === 'groups'} />
+            <GroupsButton onClick={() => goPage({ kind: 'groups' })} current={false} />
             <span className="ml-xs"><Avatar text={initials(me?.member.first_name, me?.member.last_name, me?.member.display_name || email)}
-              name={fullName} onProfile={() => setView({ kind: 'profile' })} /></span>
+              name={fullName} onProfile={() => goPage({ kind: 'profile' })} /></span>
           </span>
         </header>
       )}
@@ -223,10 +301,10 @@ export default function App() {
       {listing && <nav aria-label="Tabs" className="-mx-md overflow-x-auto px-md">
         <ul className="flex gap-lg whitespace-nowrap">
           {TABS.map((t) => {
-            const active = view.kind === 'tab' && view.tab === t.id;
+            const active = tabId === t.id;
             return (
               <li key={t.id}>
-                <button onClick={() => setView({ kind: 'tab', tab: t.id })} aria-current={active ? 'page' : undefined}
+                <button onClick={() => goTab(t.id)} aria-current={active ? 'page' : undefined}
                   className={`pb-xs text-lg transition-colors duration-200 ${active ? 'border-b-2 border-[var(--label)] font-medium' : 'text-[var(--fg-2)] hover:text-[var(--fg)]'}`}>
                   {t.label}
                 </button>
@@ -240,17 +318,16 @@ export default function App() {
       {listing && (
         // Same gap above the Showing line as below it (gap-xl here and in the page column).
         <div className="flex flex-col gap-xl">
-          <div className="flex flex-wrap items-center gap-sm py-md">
+          {(near || types.length > 1 || pickedTypes.length > 0) && <div className="flex flex-wrap items-center gap-sm py-md">
             <div className="seg">
               <FilterMenu types={types} heading={tabId === 'products' ? 'Topic' : 'Type'} picked={pickedTypes.includes('-') ? ['-'] : activeTypes} onChange={setPickedTypes} />
-              <DistanceFilter homes={homes} value={distance} onChange={updateDistance} onHere={setHere} />
+              {near && <DistanceFilter homes={homes} value={distance} onChange={updateDistance} onHere={setHere} />}
             </div>
-
-          </div>
+          </div>}
           <div className="flex flex-col gap-sm">
             <div className={`menu-row ${loading || error ? 'invisible' : ''}`}>
               <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}
-                count={items.length} tab={view.kind === 'tab' ? tabId : null} />
+                count={items.length} tab={tabId} />
             <Popover label="Sort" align="right" trigger={(open, toggle) => (
               <button onClick={toggle} aria-expanded={open} aria-haspopup="true" className="flex h-8 shrink-0 items-center gap-xs text-sm font-medium">
                 {SORTS.find((o) => o.id === prefs.sort)?.label}
@@ -265,7 +342,7 @@ export default function App() {
                 </button>
               ))}
             </Popover>
-              {view.kind === 'tab' && view.tab === 'events' && (
+              {tabId === 'events' && (
                 <div role="group" aria-label="Show events as" className="flex shrink-0 rounded-sm ring-1 ring-[var(--fg-2)]">
                   {(['list', 'calendar'] as const).map((v) => (
                     <button key={v} onClick={() => pickEventView(v)} aria-pressed={eventView === v} aria-label={v === 'list' ? 'List' : 'Calendar'} title={v === 'list' ? 'List' : 'Calendar'}
@@ -292,48 +369,63 @@ export default function App() {
             {error === 'offline' ? 'Check your connection, then try again.' : error}
           </Message>
         )}
-        {loading && <>{view.kind === 'search' && <Skeleton className="h-10 w-2/3" />}<CardSkeletons /></>}
+        {loading && <CardSkeletons />}
         {view.kind === 'groups' && <Groups />}
         {view.kind === 'profile' && <Profile name={{ first: me?.member.first_name ?? '', last: me?.member.last_name ?? '' }} email={email}
-          onSaved={loadMe} onSignOut={() => supabase.auth.signOut()} onOpen={setOpen} version={version} />}
+          onSaved={loadMe} onSignOut={() => supabase.auth.signOut()} onOpen={openItem} version={version} />}
         {view.kind === 'help' && <Help />}
-        {view.kind === 'search' && !loading && !error && (
-          items.length === 0
-            ? <Message tab="content" seed={view.q} title={<>Nothing matching “{view.q}”</>}>Try fewer words, or a place, a person or a tag.</Message>
-            : <>
-            <h2 className="text-[32px] font-light tracking-[-1px]">{countOf(items.length)} matching “{view.q}”</h2>
-            {TABS.filter((t) => items.some((i) => i.tab === t.id)).map((t) => (
-              <section key={t.id} className="flex flex-col gap-md">
-                <h3 className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">{sentence(t.many)}</h3>
-                {grid(items.filter((i) => i.tab === t.id))}
-              </section>
-            ))}
-          </>
-        )}
         {view.kind === 'tab' && data && !loading && (
           items.length === 0
             ? (data.items.some((i) => i.status === 'to_do')
               ? <Message tab={view.tab} seed="filtered" title="Nothing matches these filters"
                   action={<button onClick={showEverything} className={ghost}>Show everything</button>}>
-                  {countOf(data.items.filter((i) => i.status === 'to_do').length, view.tab)} are hidden by the type, distance or Q filters.
+                  {countOf(data.items.filter((i) => i.status === 'to_do').length, view.tab)} are hidden by the {near ? 'type, distance or Q' : 'type or Q'} filters.
                 </Message>
               : <Message tab={view.tab} seed="empty" title={emptyText(view.tab)}
-                  action={<button onClick={() => setAdding({ x: window.innerWidth / 2 - 62, y: window.innerHeight - 58 })} className={solid}>Add something</button>}>
+                  action={<button onClick={() => openAdd({ x: window.innerWidth / 2 - 62, y: window.innerHeight - 58 })} className={solid}>Add something</button>}>
                   Paste a link or a screenshot, and Q works out what it is.
                 </Message>)
             : view.tab === 'travel' ? travel(items)
-            : view.tab === 'events' && eventView === 'calendar' ? <EventCalendar items={items} onOpen={setOpen} />
+            : view.tab === 'events' && eventView === 'calendar' ? <EventCalendar items={items} onOpen={openItem} />
             : grid(items)
         )}
       </main>
 
       {listing && <BottomNav searching={searching} query={query} onQuery={setQuery} onSearchOpen={() => setSearching(true)}
-        onSearch={() => { if (query.trim()) setView({ kind: 'search', q: query.trim() }); }}
-        onClose={() => { setSearching(false); setQuery(''); if (view.kind === 'search') setView({ kind: 'tab', tab: 'places' }); }}
-        onAdd={(at) => { setSearching(false); setAdding(at); }} />}
-      {adding && <AddSheet origin={adding} fromShare={fromShare} onClose={() => setAdding(null)} />}
-      {open && <ItemDetail id={open} onClose={() => setOpen(null)} onChanged={() => { load(); setVersion((v) => v + 1); }} />}
+        onSearch={() => { if (query.trim()) runSearch(query.trim()); }}
+        onClose={closeSearch} onAdd={openAdd} />}
+      {adding && <AddSheet origin={adding} fromShare={fromShare} onClose={closeAdd} />}
+      {open && <ItemDetail id={open} onClose={closeItem} onChanged={() => { load(); loadFound(); setVersion((v) => v + 1); }} />}
     </div>
     </PullToRefresh>
+    {listing && searchQ && (
+      // Search results sit over the tab you were on; × in the search bar (or Back) takes them away and the tab is just as you left it.
+      <section role="region" aria-label={`Search results for ${searchQ}`}
+        className="fixed inset-0 z-[25] overflow-y-auto overscroll-contain bg-[var(--ground)]">
+        <div className="mx-auto flex max-w-[1400px] flex-col gap-xl px-md pt-lg pb-[140px] tablet:px-lg desktop:px-xl">
+          {searchError ? (
+            <Message role="alert" tab="content" seed={searchError} title={searchError === 'offline' ? "You're offline" : "Couldn't search your Qs"}
+              action={<button onClick={loadFound} className={ghost}>Try again</button>}>
+              {searchError === 'offline' ? 'Check your connection, then try again.' : searchError}
+            </Message>
+          ) : searchLoading ? (
+            <><Skeleton className="h-10 w-2/3" /><CardSkeletons /></>
+          ) : results.length === 0 ? (
+            <Message tab="content" seed={searchQ} title={<>Nothing matching “{searchQ}”</>}>Try fewer words, or a place, a person or a tag.</Message>
+          ) : (
+            <>
+              <h2 className="text-[32px] font-light tracking-[-1px]">{countOf(results.length)} matching “{searchQ}”</h2>
+              {TABS.filter((t) => results.some((i) => i.tab === t.id)).map((t) => (
+                <section key={t.id} className="flex flex-col gap-md">
+                  <h3 className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">{sentence(t.many)}</h3>
+                  {grid(results.filter((i) => i.tab === t.id))}
+                </section>
+              ))}
+            </>
+          )}
+        </div>
+      </section>
+    )}
+    </>
   );
 }
