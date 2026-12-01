@@ -12,7 +12,8 @@ export function Popover({ trigger, label, align = 'left', children }: {
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!open) return;
-    const close = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    // A tap on the screen is handled by the screen itself (on click), so the tap can't fall through to a card behind it.
+    const close = (e: Event) => { const t = e.target as HTMLElement; if (!box.current?.contains(t) && !t.closest?.('[data-scrim]')) setOpen(false); };
     // Escape closes just the menu, not the sheet it sits in.
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); } };
     document.addEventListener('pointerdown', close);
@@ -33,6 +34,9 @@ export function Popover({ trigger, label, align = 'left', children }: {
   return (
     <span ref={box} className={anchor ? '' : 'relative inline-block'}>
       {trigger(open, () => setOpen(!open))}
+      {/* A light screen over the page while a menu is open: tap it to close the menu without opening what's underneath. */}
+      {open && <div data-scrim aria-hidden="true" onClick={() => setOpen(false)}
+        className="fixed inset-0 z-20 bg-[color-mix(in_srgb,var(--ground)_45%,transparent)]" />}
       {open && (
         <div role="group" aria-label={label} className={cls}>
           {children(() => setOpen(false))}

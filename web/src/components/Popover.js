@@ -9,7 +9,8 @@ export function Popover({ trigger, label, align = 'left', children }) {
     useEffect(() => {
         if (!open)
             return;
-        const close = (e) => { if (!box.current?.contains(e.target))
+        // A tap on the screen is handled by the screen itself (on click), so the tap can't fall through to a card behind it.
+        const close = (e) => { const t = e.target; if (!box.current?.contains(t) && !t.closest?.('[data-scrim]'))
             setOpen(false); };
         // Escape closes just the menu, not the sheet it sits in.
         const esc = (e) => { if (e.key === 'Escape') {
@@ -36,5 +37,5 @@ export function Popover({ trigger, label, align = 'left', children }) {
     const cls = anchor
         ? 'menu-panel absolute inset-x-0 top-full z-20 flex max-h-[60vh] flex-col overflow-y-auto rounded-b-[22px] p-sm'
         : `absolute z-20 top-full mt-[6px] flex min-w-[240px] max-h-[60vh] flex-col overflow-y-auto rounded-[22px] bg-[color-mix(in_srgb,var(--ground)_82%,black)] p-sm shadow-[0_16px_36px_rgba(0,0,0,0.35)] ${align === 'right' ? 'right-0' : 'left-0'}`;
-    return (_jsxs("span", { ref: box, className: anchor ? '' : 'relative inline-block', children: [trigger(open, () => setOpen(!open)), open && (_jsx("div", { role: "group", "aria-label": label, className: cls, children: children(() => setOpen(false)) }))] }));
+    return (_jsxs("span", { ref: box, className: anchor ? '' : 'relative inline-block', children: [trigger(open, () => setOpen(!open)), open && _jsx("div", { "data-scrim": true, "aria-hidden": "true", onClick: () => setOpen(false), className: "fixed inset-0 z-20 bg-[color-mix(in_srgb,var(--ground)_45%,transparent)]" }), open && (_jsx("div", { role: "group", "aria-label": label, className: cls, children: children(() => setOpen(false)) }))] }));
 }
