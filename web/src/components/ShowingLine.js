@@ -1,21 +1,23 @@
-import { jsx as _jsx, Fragment as _Fragment, jsxs as _jsxs } from "react/jsx-runtime";
-import { Check, Popover } from './Popover';
-const STATUSES = [
-    { id: 'to_do', label: 'To do' }, { id: 'done', label: 'Done' }, { id: 'dismissed', label: 'Skipped' },
-];
-const link = 'font-medium text-[var(--fg)] underline decoration-1 underline-offset-4 hover:decoration-2';
-const menuButton = (label) => (open, toggle) => (_jsx("button", { onClick: toggle, "aria-expanded": open, "aria-haspopup": "true", className: link, children: label }));
-// "Showing To do for Everyone": "To do" opens the status switcher, "Everyone" the queue switcher.
-// In search there is no status, so it reads "Showing results for Everyone". Empty sources means every queue.
-export function ShowingLine({ groups, sources, onSources, status, onStatus, count }) {
-    const options = [{ id: 'mine', label: 'My Q', short: 'Me' }, ...groups.map((g) => ({ id: g.id, label: g.name, short: g.name }))];
+import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
+import { Popover } from './Popover';
+import { countOf } from '../lib/tabs';
+const menuButton = (label) => (open, toggle) => (_jsxs("button", { onClick: toggle, "aria-expanded": open, "aria-haspopup": "true", className: "inline-flex items-center gap-[3px] font-medium text-[var(--fg)]", children: [label, _jsx("svg", { width: "12", height: "12", viewBox: "0 0 12 12", fill: "none", "aria-hidden": "true", children: _jsx("path", { d: "M3 4.5l3 3 3-3", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }) })] }));
+// "Showing 42 places to visit from your Q" / "… from 3 Qs". The Qs open a picker where every Q starts ticked
+// (a blended list) and you untick the ones to hide. Empty sources means every Q; ['-'] means none.
+export function ShowingLine({ groups, sources, onSources, count, tab }) {
+    const options = [{ id: 'mine', label: 'Your Q' }, ...groups.map((g) => ({ id: g.id, label: g.name }))];
     const all = sources.length === 0 || options.every((o) => sources.includes(o.id));
-    const who = all ? 'Everyone' : options.filter((o) => sources.includes(o.id)).map((o) => o.short).join(', ') || 'nobody';
-    function toggle(id) {
-        const current = all ? options.map((o) => o.id) : sources;
-        const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
-        onSources(next.length === options.length ? [] : next);
-    }
-    const statusLabel = STATUSES.find((s) => s.id === status)?.label;
-    return (_jsxs("div", { className: "text-sm text-[var(--fg-2)]", children: ["Showing", ' ', status && statusLabel ? (_jsx(_Fragment, { children: _jsx(Popover, { label: "Status", trigger: menuButton(statusLabel), children: (close) => STATUSES.map((s) => (_jsx("button", { onClick: () => { onStatus(s.id); close(); }, "aria-pressed": s.id === status, className: `rounded-sm px-sm py-xs text-left text-base ${s.id === status ? 'bg-[var(--fg)] text-[var(--ground)]' : 'hover:bg-[var(--panel)]'}`, children: s.label }, s.id))) }) })) : 'results', ' ', "for", ' ', groups.length > 0 ? (_jsx(Popover, { label: "Whose Q to show", align: "right", trigger: menuButton(who), children: () => (_jsxs(_Fragment, { children: [options.map((o) => _jsx(Check, { checked: all || sources.includes(o.id), onChange: () => toggle(o.id), children: o.label }, o.id)), !all && _jsx("button", { onClick: () => onSources([]), className: "mt-xs self-start text-sm text-[var(--fg-2)] underline underline-offset-4", children: "Show everyone" })] })) })) : _jsx("span", { className: "font-medium text-[var(--fg)]", children: "Me" }), _jsxs("span", { className: "ml-xs whitespace-nowrap", children: ["\u00B7 ", count] })] }));
+    const picked = all ? options : options.filter((o) => sources.includes(o.id));
+    const from = picked.length === 0 ? 'no Qs' : picked.length > 1 ? `${picked.length} Qs` : picked[0].id === 'mine' ? 'your Q' : picked[0].label;
+    const phrase = countOf(count, tab);
+    return (_jsxs("div", { className: "text-sm text-[var(--fg-2)]", children: ["Showing", ' ', phrase, ' ', "from", ' ', groups.length > 0 ? (_jsx(Popover, { label: "Which Qs to show", align: "right", trigger: menuButton(from), children: () => (_jsx(_Fragment, { children: options.map((o) => {
+                        // Every Q starts ticked (a blended list); untick the ones you don't want to see.
+                        const on = all || sources.includes(o.id);
+                        const flip = () => {
+                            const cur = all ? options.map((x) => x.id) : sources.filter((x) => x !== '-');
+                            const next = on ? cur.filter((x) => x !== o.id) : [...cur, o.id];
+                            onSources(next.length === options.length ? [] : next.length === 0 ? ['-'] : next);
+                        };
+                        return (_jsxs("button", { onClick: flip, "aria-pressed": on, className: "flex h-11 min-w-[220px] items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]", children: [o.label, on && _jsx("svg", { width: "16", height: "16", viewBox: "0 0 14 14", fill: "none", "aria-hidden": "true", className: "text-[var(--label)]", children: _jsx("path", { d: "M3 7.5l2.5 2.5L11 4.5", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }) })] }, o.id));
+                    }) })) })) : 'your Q'] }));
 }

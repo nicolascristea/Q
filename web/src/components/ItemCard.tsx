@@ -1,47 +1,56 @@
 import type { Item } from '../lib/api';
+import { Pattern } from './Pattern';
 import { CropImage } from './CropImage';
 import { shortDate, when } from '../lib/when';
 
-export function meta(item: Item): string {
-  const parts = [item.creator, item.year, item.price_text, item.address?.split(',').slice(-2).join(',').trim()];
-  // Events show their date as a badge instead; deals keep "ends".
-  if (item.expires_at && item.kind !== 'event') parts.push(`ends ${shortDate(item.expires_at)}`);
-  return parts.filter(Boolean).join(' · ');
+// "Petaluma, CA" from a full address.
+export function shortPlace(item: Item): string | null {
+  return item.address?.split(',').slice(-2).join(',').trim() || null;
 }
 
-// Cards only open and filter; Done and Skip live in the detail view.
-export function ItemCard({ item, onOpen, onTag }: {
-  item: Item; onOpen: () => void; onTag: (tag: string) => void;
-}) {
-  // Show who else shared it; on your own shared items, just say where it went.
+// Cards stay lean: status (where it matters), title, location, and who it's shared with.
+// Everything else (category, creator, tags, price) lives in the detail view.
+export function ItemCard({ item, onOpen }: { item: Item; onOpen: () => void }) {
+  // Who else shared it with you. Nothing on things you shared yourself.
   const shared = item.shares?.find((s) => !s.mine);
-  const mineIn = !shared ? item.shares?.find((s) => s.mine) : undefined;
+  const place = shortPlace(item);
   return (
     <article className={`flex flex-col overflow-hidden rounded-sm bg-[var(--panel)] shadow-inset-subtle transition-opacity duration-200 ${item.status === 'done' ? 'opacity-60' : ''}`}>
       <button onClick={onOpen} className="text-left" aria-label={`Open ${item.title}`}>
-        {item.image_url ? (
-          <CropImage src={item.image_url} className="w-full" />
-        ) : (
-          <div className="flex aspect-[2/1] w-full items-end bg-[var(--panel)] p-md text-[48px] leading-none font-black tracking-[-2px] text-[var(--fg-2)] opacity-40" aria-hidden="true">{item.title.slice(0, 1)}</div>
-        )}
+        <div className="relative">
+          {item.image_url ? (
+            <CropImage src={item.image_url} className="w-full" />
+          ) : (
+            <Pattern tab={item.tab} kind={item.kind} title={item.title} className="aspect-square w-full" />
+          )}
+          {shared && <OnImage>Shared by {shared.by} in {shared.group}</OnImage>}
+        </div>
         <div className="flex flex-col gap-xs p-md">
-          <span className="text-xs tracking-[0.1em] uppercase text-[var(--label)]">{item.kind}{item.intent ? ` · ${item.intent}` : ''}</span>
-          {item.kind === 'event' && <WhenBadge item={item} />}
+          <Status item={item} />
           <h3 className={`text-lg leading-6 font-medium ${item.status === 'done' ? 'line-through decoration-1' : ''}`}>{item.title}</h3>
-          {meta(item) && <p className="text-sm leading-4 text-[var(--fg-2)]">{meta(item)}</p>}
-          {shared && <p className="text-sm text-[var(--fg-2)]">Shared by {shared.by} in {shared.group}</p>}
-          {mineIn && <p className="text-sm text-[var(--fg-2)]">Shared with {mineIn.group}</p>}
+          {place && <p className="text-sm text-[var(--fg-2)]">{place}</p>}
         </div>
       </button>
-      {item.tags.length > 0 && (
-        <ul className="flex flex-wrap gap-xs px-md pb-md">
-          {item.tags.map((t) => (
-            <li key={t}><button onClick={() => onTag(t)} className="rounded-sm bg-[var(--panel)] px-sm py-[2px] text-xs ring-1 ring-[var(--fg-2)] hover:bg-[var(--fg)] hover:text-[var(--ground)]">{t}</button></li>
-          ))}
-        </ul>
-      )}
     </article>
   );
+}
+
+// Who shared it, pinned top left on the picture. A dark frosted pill so it reads over any photo or pattern.
+export function OnImage({ children, big = false }: { children: React.ReactNode; big?: boolean }) {
+  return (
+    <span className={`absolute flex items-center gap-xs rounded-full bg-black/60 font-medium text-white backdrop-blur-sm ${big ? 'top-[16px] left-md max-w-[calc(100%-90px)] px-md py-sm text-sm' : 'top-sm left-sm max-w-[calc(100%-16px)] px-sm py-[3px] text-xs'}`}>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5" /><circle cx="17" cy="9" r="2.5" /><path d="M17 14.5c2.3 0 4 1.5 4.6 4" /></svg>
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+// Only where it matters: Done, an event's date, or when a deal ends.
+export function Status({ item }: { item: Item }) {
+  if (item.status === 'done') return <span className="self-start rounded-sm px-sm py-[2px] text-xs font-medium ring-1 ring-[var(--fg-2)] text-[var(--fg-2)]">Done</span>;
+  if (item.kind === 'event') return <WhenBadge item={item} />;
+  if (item.expires_at) return <span className="self-start rounded-sm px-sm py-[2px] text-xs font-medium ring-1 ring-[var(--fg-2)] text-[var(--fg-2)]">Ends {shortDate(item.expires_at)}</span>;
+  return null;
 }
 
 // "Coming up · Dec 9" or "Past · Nov 8" on dated events.

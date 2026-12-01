@@ -5,24 +5,26 @@ import { api, account, groups as groupsApi, type Home, type Me, type Item, type 
 import { facetLabel, facets, inSources, SORTS, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
 import { FilterMenu } from './components/FilterMenu';
 import { ShowingLine } from './components/ShowingLine';
+import { Popover } from './components/Popover';
 import { Onboarding } from './components/Onboarding';
 import { EventCalendar } from './components/EventCalendar';
 import { locateMissing } from './lib/geocode';
-import { AddButton, Avatar, HelpButton, GroupsButton, initials } from './components/TopBarIcons';
-import { TABS, type TabId } from './lib/tabs';
+import { BottomNav } from './components/BottomNav';
+import { AddSheet } from './components/AddSheet';
+import { Avatar, HelpButton, GroupsButton, initials } from './components/TopBarIcons';
+import { countOf, sentence, TABS, type TabId } from './lib/tabs';
 import { SignIn } from './components/SignIn';
 import { ItemCard } from './components/ItemCard';
 import { ItemDetail } from './components/ItemDetail';
 import { Profile } from './components/Profile';
 import { Groups } from './components/Groups';
-import { Add } from './components/Add';
 import { Help } from './components/Help';
 import { Logo, LogoSpinner } from './components/Logo';
 import { PullToRefresh } from './components/PullToRefresh';
 import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
 
-type View = { kind: 'tab'; tab: TabId } | { kind: 'search'; q: string } | { kind: 'groups' } | { kind: 'profile' } | { kind: 'add' } | { kind: 'help' };
+type View = { kind: 'tab'; tab: TabId } | { kind: 'search'; q: string } | { kind: 'groups' } | { kind: 'profile' } | { kind: 'help' };
 
 const fromShare = new URLSearchParams(window.location.search).has('share');
 
@@ -37,13 +39,21 @@ function tripName(items: Item[]): string {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? items[0]?.title ?? 'Trip';
 }
 
+// What an empty list says: "No books to read in your Q yet."
+function emptyText(tab: TabId): string {
+  const many = TABS.find((t) => t.id === tab)?.many ?? 'things';
+  return `No ${many} in your Q yet. Tap + to add one.`;
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
-  const [view, setView] = useState<View>(fromShare ? { kind: 'add' } : { kind: 'tab', tab: 'places' });
-  const [status, setStatus] = useState<Item['status']>('to_do');
+  const [view, setView] = useState<View>({ kind: 'tab', tab: 'places' });
   const [data, setData] = useState<PileResponse | null>(null);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  // Where the + sits on screen, so the Add sheet can grow out of it. Something shared from another app opens it straight away.
+  const [adding, setAdding] = useState<{ x: number; y: number } | null>(fromShare ? { x: window.innerWidth / 2, y: window.innerHeight - 58 } : null);
   const [open, setOpen] = useState<string | null>(null);
   const [homes, setHomes] = useState<Home[]>([]);
   const [me, setMe] = useState<Me | null>(null);
@@ -66,18 +76,18 @@ export default function App() {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  // The item lists (a tab or a search) get the search bar, tabs and filters; the top-menu pages (Add, Help, Groups, Profile) don't.
+  // The item lists (a tab or a search) get the tabs, filters and the Add/Search bar; Help, Shared Qs and Account don't (tap the Q to go home).
   const listing = view.kind === 'tab' || view.kind === 'search';
   const load = useCallback(async () => {
     if (!session || !listing) return;
     setError('');
     try {
-      setData(view.kind === 'tab' ? await api.pile(view.tab, status) : await api.search(view.q));
+      setData(view.kind === 'tab' ? await api.pile(view.tab) : await api.search(view.q));
     } catch (e) {
       setError((e as Error).message);
       setData(null);
     }
-  }, [session, view, status, listing]);
+  }, [session, view, listing]);
   useEffect(() => { load(); }, [load]);
   // Places and events without a position get one from this browser, a few at a time, so the distance filter can use them.
   useEffect(() => {
@@ -97,7 +107,7 @@ export default function App() {
   const viewKey = view.kind === 'tab' ? view.tab : view.kind === 'search' ? `q:${view.q}` : view.kind;
   useEffect(() => { setPickedTypes([]); }, [viewKey]);
 
-  const page = view.kind === 'tab' ? view.tab : 'default';
+  const page = view.kind === 'tab' ? view.tab : view.kind === 'search' ? 'default' : 'account';
   useEffect(() => { document.body.dataset.page = page; }, [page]);
 
   if (session === undefined) return <main className="flex min-h-screen items-center justify-center"><LogoSpinner size={64} /></main>;
@@ -109,9 +119,7 @@ export default function App() {
   const email = session.user.email ?? '';
   const fullName = [me?.member.first_name, me?.member.last_name].filter(Boolean).join(' ') || me?.member.display_name || email;
 
-  // Tapping a tag on a card searches for it (search covers tags).
-  const searchTag = (t: string) => { setQuery(t); setView({ kind: 'search', q: t }); };
-  const card = (i: Item) => <ItemCard key={i.id} item={i} onOpen={() => setOpen(i.id)} onTag={searchTag} />;
+  const card = (i: Item) => <ItemCard key={i.id} item={i} onOpen={() => setOpen(i.id)} />;
   const grid = (items: Item[]) => (
     <div className="grid grid-cols-1 gap-md min-[400px]:grid-cols-2 tablet:grid-cols-3 desktop:grid-cols-4">{items.map(card)}</div>
   );
@@ -171,30 +179,33 @@ export default function App() {
   const activeTypes = pickedTypes.filter((t) => typeCounts.has(t));
   const inScope = activeTypes.length ? nearby.filter((i) => facets(i, tabId).some((f) => activeTypes.includes(f))) : nearby;
   const sorted = sortItems(inScope, prefs.sort);
-  // Done items stay on the To do list, below everything still to do.
-  const items = [...sorted.filter((i) => i.status !== 'done'), ...sorted.filter((i) => i.status === 'done')];
+  // Done and skipped things leave your own lists (they live in Account › Activity); search still finds them.
+  const items = view.kind === 'tab' ? sorted.filter((i) => i.status === 'to_do') : sorted;
   // Pull down on a phone to fetch the list again, so catches filed since the page opened show up.
   const refresh = () => Promise.all([load(), groupsApi.list().then((r) => setGroups(r.groups)).catch(() => {})]);
   return (
     <PullToRefresh onRefresh={refresh} enabled={listing && !open}>
-    <div className="mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl">
-      <header className="flex flex-wrap items-center gap-md">
-        <button onClick={() => setView({ kind: 'tab', tab: 'places' })} className="leading-none" aria-label="Q home"><Logo size={36} /></button>
-        {listing ? (
-          <form className="order-last basis-full tablet:order-none tablet:basis-auto tablet:flex-1" role="search"
-            onSubmit={(e) => { e.preventDefault(); if (query.trim()) setView({ kind: 'search', q: query.trim() }); }}>
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search titles, places, tags, captions" aria-label="Search"
-              className="h-10 w-full rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]" />
-          </form>
-        ) : <div className="hidden tablet:block tablet:flex-1" />}
-        <div className="ml-auto flex items-center gap-xs tablet:ml-0">
-          <AddButton onClick={() => setView({ kind: 'add' })} current={view.kind === 'add'} />
-          <HelpButton onClick={() => setView({ kind: 'help' })} current={view.kind === 'help'} />
-          <GroupsButton onClick={() => setView({ kind: 'groups' })} current={view.kind === 'groups'} />
-          <span className="ml-xs"><Avatar text={initials(me?.member.first_name, me?.member.last_name, me?.member.display_name || email)}
-            name={fullName} email={email} onProfile={() => setView({ kind: 'profile' })} onSignOut={() => supabase.auth.signOut()} /></span>
-        </div>
-      </header>
+    <div className={`mx-auto flex max-w-[1400px] flex-col gap-xl px-md py-lg tablet:px-lg desktop:px-xl ${listing ? 'pb-[140px]' : ''}`}>
+      {view.kind === 'profile' ? (
+        // Account takes the whole screen; × goes home.
+        <header className="flex items-center justify-end">
+          <button onClick={() => setView({ kind: 'tab', tab: 'places' })} aria-label="Close account"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--panel)]">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
+          </button>
+        </header>
+      ) : (
+        // Help on the left, the Q in the middle (home), Shared Qs and you on the right.
+        <header className="grid grid-cols-[1fr_auto_1fr] items-center">
+          <span className="justify-self-start"><HelpButton onClick={() => setView({ kind: 'help' })} current={view.kind === 'help'} /></span>
+          <button onClick={() => setView({ kind: 'tab', tab: 'places' })} className="leading-none" aria-label="Q home"><Logo size={36} /></button>
+          <span className="flex items-center gap-xs justify-self-end">
+            <GroupsButton onClick={() => setView({ kind: 'groups' })} current={view.kind === 'groups'} />
+            <span className="ml-xs"><Avatar text={initials(me?.member.first_name, me?.member.last_name, me?.member.display_name || email)}
+              name={fullName} onProfile={() => setView({ kind: 'profile' })} /></span>
+          </span>
+        </header>
+      )}
 
       {listing && <nav aria-label="Tabs" className="-mx-md overflow-x-auto px-md">
         <ul className="flex gap-lg whitespace-nowrap">
@@ -215,20 +226,31 @@ export default function App() {
       {listing && (
         // Same gap above the Showing line as below it (gap-xl here and in the page column).
         <div className="flex flex-col gap-xl">
-          <div className="flex flex-wrap items-center gap-sm">
-            <FilterMenu types={types} heading={tabId === 'products' ? 'Topic' : 'Type'} picked={activeTypes} onChange={setPickedTypes} />
-            <DistanceFilter homes={homes} value={distance} onChange={updateDistance} onHere={setHere} />
-            <label className="ml-auto flex h-8 items-center gap-xs rounded-sm px-md text-sm ring-1 ring-[var(--fg-2)]">
-              <span className="hidden text-[var(--fg-2)] tablet:inline">Sort</span>
-              <select aria-label="Sort" value={prefs.sort} onChange={(e) => updatePrefs({ ...prefs, sort: e.target.value as Sort })} className="bg-transparent font-medium outline-none">
-                {SORTS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-              </select>
-            </label>
+          <div className="flex flex-wrap items-center gap-sm py-md">
+            <div className="seg">
+              <FilterMenu types={types} heading={tabId === 'products' ? 'Topic' : 'Type'} picked={pickedTypes.includes('-') ? ['-'] : activeTypes} onChange={setPickedTypes} />
+              <DistanceFilter homes={homes} value={distance} onChange={updateDistance} onHere={setHere} />
+            </div>
+
           </div>
           <div className="flex flex-col gap-sm">
-            <div className="flex items-center justify-between gap-sm">
+            <div className="menu-row">
               <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}
-                status={view.kind === 'tab' ? status : null} onStatus={setStatus} count={items.length} />
+                count={items.length} tab={view.kind === 'tab' ? tabId : null} />
+            <Popover label="Sort" align="right" trigger={(open, toggle) => (
+              <button onClick={toggle} aria-expanded={open} aria-haspopup="true" className="flex h-8 shrink-0 items-center gap-xs text-sm font-medium">
+                {SORTS.find((o) => o.id === prefs.sort)?.label}
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5l3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+              </button>
+            )}>
+              {(close) => SORTS.map((o) => (
+                <button key={o.id} onClick={() => { updatePrefs({ ...prefs, sort: o.id as Sort }); close(); }} aria-pressed={o.id === prefs.sort}
+                  className="flex h-11 items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]">
+                  {o.label}
+                  {o.id === prefs.sort && <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true" className="text-[var(--label)]"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+                </button>
+              ))}
+            </Popover>
               {view.kind === 'tab' && view.tab === 'events' && (
                 <div role="group" aria-label="Show events as" className="flex shrink-0 rounded-sm ring-1 ring-[var(--fg-2)]">
                   {(['list', 'calendar'] as const).map((v) => (
@@ -255,14 +277,13 @@ export default function App() {
         {view.kind === 'groups' && <Groups />}
         {view.kind === 'profile' && <Profile name={{ first: me?.member.first_name ?? '', last: me?.member.last_name ?? '' }} email={email}
           onSaved={loadMe} onSignOut={() => supabase.auth.signOut()} />}
-        {view.kind === 'add' && <Add fromShare={fromShare} />}
         {view.kind === 'help' && <Help />}
         {view.kind === 'search' && (
           <>
-            <h2 className="text-[32px] font-light tracking-[-1px]">{items.length} {items.length === 1 ? 'result' : 'results'} for “{view.q}”</h2>
+            <h2 className="text-[32px] font-light tracking-[-1px]">{countOf(items.length)} matching “{view.q}”</h2>
             {TABS.filter((t) => items.some((i) => i.tab === t.id)).map((t) => (
               <section key={t.id} className="flex flex-col gap-md">
-                <h3 className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">{t.label}</h3>
+                <h3 className="text-sm tracking-[0.08em] uppercase text-[var(--label)]">{sentence(t.many)}</h3>
                 {grid(items.filter((i) => i.tab === t.id))}
               </section>
             ))}
@@ -270,13 +291,18 @@ export default function App() {
         )}
         {view.kind === 'tab' && data && (
           items.length === 0
-            ? <p className="text-lg text-[var(--fg-2)]">Nothing in your Q here yet. Tap + to add something.</p>
+            ? <p className="text-lg text-[var(--fg-2)]">{emptyText(view.tab)}</p>
             : view.tab === 'travel' ? travel(items)
             : view.tab === 'events' && eventView === 'calendar' ? <EventCalendar items={items} onOpen={setOpen} />
             : grid(items)
         )}
       </main>
 
+      {listing && <BottomNav searching={searching} query={query} onQuery={setQuery} onSearchOpen={() => setSearching(true)}
+        onSearch={() => { if (query.trim()) setView({ kind: 'search', q: query.trim() }); }}
+        onClose={() => { setSearching(false); setQuery(''); if (view.kind === 'search') setView({ kind: 'tab', tab: 'places' }); }}
+        onAdd={(at) => { setSearching(false); setAdding(at); }} />}
+      {adding && <AddSheet origin={adding} fromShare={fromShare} onClose={() => setAdding(null)} />}
       {open && <ItemDetail id={open} onClose={() => setOpen(null)} onChanged={load} />}
     </div>
     </PullToRefresh>

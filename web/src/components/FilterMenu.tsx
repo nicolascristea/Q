@@ -1,4 +1,4 @@
-import { Check, Popover } from './Popover';
+import { Popover } from './Popover';
 
 export type Facet = { value: string; label: string; n: number };
 
@@ -9,28 +9,43 @@ export function FilterMenu({ types, heading, picked, onChange }: {
   types: Facet[]; heading: string; picked: string[]; onChange: (v: string[]) => void;
 }) {
   if (types.length <= 1 && picked.length === 0) return null;
-  const flip = (v: string) => onChange(picked.includes(v) ? picked.filter((x) => x !== v) : [...picked, v]);
+  // Nothing picked means every type is on. Unticking one from "all" keeps the rest; ['-'] means none.
+  const all = picked.length === 0;
+  const isOn = (v: string) => all || picked.includes(v);
+  const flip = (v: string) => {
+    const current = all ? types.map((t) => t.value) : picked.filter((x) => x !== '-');
+    const next = current.includes(v) ? current.filter((x) => x !== v) : [...current, v];
+    onChange(next.length === types.length ? [] : next.length === 0 ? ['-'] : next);
+  };
+  const plural = heading === 'Topic' ? 'topics' : 'types';
+  const shown = picked.filter((x) => x !== '-');
   return (
     <Popover label="Filters" trigger={(open, toggle) => (
       <button onClick={toggle} aria-expanded={open} aria-haspopup="true"
-        className={`flex h-8 items-center gap-xs rounded-sm px-md text-sm font-medium ${picked.length ? 'bg-[var(--fg)] text-[var(--ground)]' : 'ring-1 ring-[var(--fg-2)]'}`}>
-        Filter{picked.length ? ` · ${picked.length}` : ''} <span aria-hidden="true">▾</span>
+        className="flex h-11 items-center gap-xs px-lg text-sm font-medium">
+        {all ? `All ${plural}` : shown.length === 0 ? `No ${plural}` : shown.length === 1 ? (types.find((t) => t.value === shown[0])?.label ?? shown[0]) : `${shown.length} ${plural}`}
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5l3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
       </button>
     )}>
       {() => (
-        <>
-          <fieldset className="flex flex-col gap-xs">
-            <legend className="mb-xs text-xs tracking-[0.1em] uppercase text-[var(--label)]">{heading}</legend>
-            {types.map((f) => (
-              <Check key={f.value} checked={picked.includes(f.value)} onChange={() => flip(f.value)}>
-                {f.label} <span className="text-[var(--fg-2)]">{f.n}</span>
-              </Check>
-            ))}
-          </fieldset>
-          {picked.length > 0 && (
-            <button onClick={() => onChange([])} className="mt-xs self-start text-sm text-[var(--fg-2)] underline underline-offset-4">Clear filters</button>
-          )}
-        </>
+        <div className="flex flex-col">
+          <button onClick={() => onChange(all ? ['-'] : [])} aria-pressed={all}
+            className="flex h-11 items-center justify-between gap-lg rounded-[14px] px-md text-left text-base font-medium hover:bg-[var(--panel)]">
+            {`All ${plural}`}
+            {all && <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true" className="text-[var(--label)]"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+          </button>
+          <span className="divider" aria-hidden="true" />
+          {types.map((f) => {
+            const on = isOn(f.value);
+            return (
+              <button key={f.value} onClick={() => flip(f.value)} aria-pressed={on}
+                className="flex h-11 min-w-[220px] items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]">
+                <span className="flex items-baseline gap-sm">{f.label}<span className="text-sm text-[var(--fg-2)]">{f.n}</span></span>
+                {on && <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true" className="text-[var(--label)]"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+              </button>
+            );
+          })}
+        </div>
       )}
     </Popover>
   );

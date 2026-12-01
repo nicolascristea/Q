@@ -1,6 +1,6 @@
 import { QMark } from './Logo';
-import { useEffect, useState } from 'react';
-import { inputs, type Token } from '../lib/api';
+import { useState } from 'react';
+import { inputs } from '../lib/api';
 
 // Both shortcuts are built by tools/build_shortcuts.py and signed on a Mac with `shortcuts sign --mode anyone`.
 export const SHORTCUTS = {
@@ -8,10 +8,8 @@ export const SHORTCUTS = {
   screenshot: { name: 'Screenshot to your Q', url: '/screenshot-to-your-q.shortcut' },
 } as const;
 
-const label = 'text-sm tracking-[0.08em] uppercase text-[var(--label)]';
-
 // iOS Safari (and home-screen apps) can refuse navigator.clipboard, so fall back to selecting a hidden field and copying.
-async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through */ }
   const el = document.createElement('textarea');
   el.value = text;
@@ -43,7 +41,7 @@ async function copyPending(text: Promise<string>): Promise<boolean> {
 // iPhone: Safari can't add a website to the share sheet, so a ready-made "Add to your Q" Shortcut (public/add-to-your-q.shortcut,
 // signed on a Mac with `shortcuts sign`) posts to /captures with a personal key it asks for on install.
 // One tap makes the key, copies it and opens the shortcut, so the person only has to paste when Shortcuts asks.
-export function GetShortcut({ which = 'share', onMade }: { which?: keyof typeof SHORTCUTS; onMade?: () => void }) {
+export function GetShortcut({ which = 'share', onMade, compact }: { which?: keyof typeof SHORTCUTS; onMade?: () => void; compact?: boolean }) {
   const { name, url } = SHORTCUTS[which];
   const [key, setKey] = useState('');
   const [msg, setMsg] = useState('');
@@ -60,6 +58,7 @@ export function GetShortcut({ which = 'share', onMade }: { which?: keyof typeof 
     }).catch((e) => setMsg((e as Error).message));
   }
 
+  if (compact && !key) return <button onClick={get} className="h-10 shrink-0 rounded-full bg-[var(--fg)] px-md text-sm font-medium text-[var(--ground)]">Get shortcut</button>;
   return (
     <div className="flex flex-col gap-sm">
       <button onClick={get} className="flex h-10 items-center self-start rounded-sm bg-[var(--fg)] px-md font-medium text-[var(--ground)]">
@@ -76,42 +75,5 @@ export function GetShortcut({ which = 'share', onMade }: { which?: keyof typeof 
       )}
       {!key && msg && <p role="status" className="text-sm">{msg}</p>}
     </div>
-  );
-}
-
-export function SendToQ() {
-  const [tokens, setTokens] = useState<Token[]>([]);
-  const [msg, setMsg] = useState('');
-  const load = () => inputs.tokens().then((r) => setTokens(r.tokens)).catch((e) => setMsg(e.message));
-  useEffect(() => { load(); }, []);
-
-  return (
-    <section className="flex max-w-[600px] flex-col gap-lg">
-      <h2 className="text-[32px] font-light tracking-[-1px] tablet:text-[38px]">Add from your phone</h2>
-      <div className="flex flex-col gap-sm">
-        <h3 className={label}>iPhone</h3>
-        <p>Put Add to your <QMark /> in your Share menu. Tap the button on your iPhone, tap Add Shortcut, and paste your key when it asks.</p>
-        <GetShortcut onMade={load} />
-      </div>
-      <div className="flex flex-col gap-sm">
-        <h3 className={label}>Android</h3>
-        <p>Add <QMark /> to your home screen (in Chrome, ⋮ then Add to Home screen). Then it shows up when you tap Share.</p>
-      </div>
-      {tokens.length > 0 && (
-        <div className="flex flex-col gap-sm">
-          <h3 className={label}>Your keys</h3>
-          <ul className="flex flex-col gap-xs">
-            {tokens.map((t) => (
-              <li key={t.id} className="flex items-center justify-between text-sm">
-                <span>{t.name} · made {new Date(t.created_at).toLocaleDateString()}{t.last_used_at ? ` · last used ${new Date(t.last_used_at).toLocaleDateString()}` : ''}</span>
-                <button onClick={() => inputs.revokeToken(t.id).then(load)} className="text-[var(--fg-2)] underline underline-offset-4">Turn off</button>
-              </li>
-            ))}
-          </ul>
-          <p className="text-sm text-[var(--fg-2)]">Lost your phone? Turn its key off here, and its shortcut stops working.</p>
-        </div>
-      )}
-      {msg && <p role="status" className="text-sm">{msg}</p>}
-    </section>
   );
 }

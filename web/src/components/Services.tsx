@@ -1,57 +1,66 @@
 import { useState } from 'react';
 import { COUNTRIES, MUSIC_SERVICES, VIDEO_SERVICES, loadServices, saveServices, validLibrary, type ServicePrefs } from '../lib/services';
+import { Pick, group, row, rule, heading } from './Profile';
 
-// "My services": which apps Q links to for Watch, Listen and Read. Saved on this device.
+const note = 'px-lg pt-xs text-sm leading-relaxed text-[var(--fg-2)]';
+const tick = <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true" className="shrink-0 text-[var(--label)]"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+
+// One tappable row per service, ticked on the right when it's on.
+function Toggles({ items }: { items: { id: string; label: string; on: boolean; flip: () => void }[] }) {
+  return (
+    <div className={group}>
+      {items.map((s, i) => (
+        <button key={s.id} role="checkbox" aria-checked={s.on} onClick={s.flip} className={`${row} w-full text-left ${i ? rule : ''}`}>
+          <span>{s.label}</span>{s.on && tick}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Preferences: which apps Q links to for Watch, Listen and Read. Saved on this device.
 export function Services() {
   const [p, setP] = useState<ServicePrefs>(loadServices);
   const update = (next: ServicePrefs) => { setP(next); saveServices(next); };
   const toggle = (key: 'video' | 'music', id: string) =>
     update({ ...p, [key]: p[key].includes(id) ? p[key].filter((x) => x !== id) : [...p[key], id] });
-  const label = 'text-sm tracking-[0.08em] uppercase text-[var(--label)]';
-  const box = 'h-4 w-4 accent-[var(--fg)]';
 
   return (
-    <section className="flex max-w-[450px] flex-col gap-lg">
-      <h2 className="text-[32px] font-light tracking-[-1px] tablet:text-[38px]">My services</h2>
-      <p className="text-[var(--fg-2)]">Pick where Q should send you to watch, listen or read. Saved on this device.</p>
+    <div className="flex flex-col gap-xl pt-sm">
+      <p className="text-[var(--fg-2)]">Pick where Q sends you to watch, listen or read. Saved on this device.</p>
 
-      <label className="flex flex-col gap-sm">
-        <span className={label}>Streaming region</span>
-        <select value={p.country} onChange={(e) => update({ ...p, country: e.target.value })}
-          className="h-10 rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none">
-          {COUNTRIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-        </select>
-      </label>
+      <div className="flex flex-col gap-sm">
+        <h3 className={heading}>Streaming region</h3>
+        <div className="seg"><Pick label="Streaming region" value={p.country} onChange={(country) => update({ ...p, country })} options={COUNTRIES.map((c) => ({ id: c.id, label: c.label }))} /></div>
+      </div>
 
-      <fieldset className="flex flex-col gap-xs">
-        <legend className={`${label} mb-sm`}>Watch on</legend>
-        {VIDEO_SERVICES.map((s) => (
-          <label key={s.id} className="flex cursor-pointer items-center gap-sm py-[2px]">
-            <input type="checkbox" checked={p.video.includes(s.id)} onChange={() => toggle('video', s.id)} className={box} />{s.label}
+      <div className="flex flex-col gap-sm">
+        <h3 className={heading}>Watch on</h3>
+        <Toggles items={VIDEO_SERVICES.map((s) => ({ id: s.id, label: s.label, on: p.video.includes(s.id), flip: () => toggle('video', s.id) }))} />
+        <p className={note}>IMDb and JustWatch (every service in your region) always show.</p>
+      </div>
+
+      <div className="flex flex-col gap-sm">
+        <h3 className={heading}>Listen on</h3>
+        <Toggles items={MUSIC_SERVICES.map((s) => ({ id: s.id, label: s.label, on: p.music.includes(s.id), flip: () => toggle('music', s.id) }))} />
+      </div>
+
+      <div className="flex flex-col gap-sm">
+        <h3 className={heading}>Read and borrow</h3>
+        <div className={group}>
+          <button role="checkbox" aria-checked={p.audible} onClick={() => update({ ...p, audible: !p.audible })} className={`${row} w-full text-left`}><span>Audible</span>{p.audible && tick}</button>
+          <button role="checkbox" aria-checked={p.amazon} onClick={() => update({ ...p, amazon: !p.amazon })} className={`${row} w-full text-left ${rule}`}><span>Amazon</span>{p.amazon && tick}</button>
+          <label className={`${row} ${rule}`}>
+            <span className="shrink-0">Libby library</span>
+            <input value={p.library} onChange={(e) => update({ ...p, library: e.target.value })} placeholder="e.g. sfpl" autoCapitalize="none" autoCorrect="off"
+              aria-invalid={p.library !== '' && !validLibrary(p.library)}
+              className="min-w-0 flex-1 bg-transparent text-right outline-none placeholder:text-[var(--fg-2)]" />
           </label>
-        ))}
-        <p className="text-sm text-[var(--fg-2)]">IMDb and JustWatch (every service in your region) always show.</p>
-      </fieldset>
-
-      <fieldset className="flex flex-col gap-xs">
-        <legend className={`${label} mb-sm`}>Listen on</legend>
-        {MUSIC_SERVICES.map((s) => (
-          <label key={s.id} className="flex cursor-pointer items-center gap-sm py-[2px]">
-            <input type="checkbox" checked={p.music.includes(s.id)} onChange={() => toggle('music', s.id)} className={box} />{s.label}
-          </label>
-        ))}
-      </fieldset>
-
-      <fieldset className="flex flex-col gap-sm">
-        <legend className={`${label} mb-sm`}>Read and borrow</legend>
-        <label className="flex cursor-pointer items-center gap-sm"><input type="checkbox" checked={p.audible} onChange={() => update({ ...p, audible: !p.audible })} className={box} />Audible</label>
-        <label className="flex cursor-pointer items-center gap-sm"><input type="checkbox" checked={p.amazon} onChange={() => update({ ...p, amazon: !p.amazon })} className={box} />Amazon</label>
-        <label htmlFor="library" className="mt-xs text-sm text-[var(--fg-2)]">Libby library key, the short name in your library's Libby web address (optional)</label>
-        <input id="library" value={p.library} onChange={(e) => update({ ...p, library: e.target.value })} placeholder="e.g. sfpl" autoCapitalize="none" autoCorrect="off"
-          aria-invalid={p.library !== '' && !validLibrary(p.library)}
-          className="h-10 rounded-sm bg-[var(--panel)] px-md shadow-inset-subtle outline-none placeholder:text-[var(--fg-2)]" />
-        {p.library !== '' && !validLibrary(p.library) && <p role="alert" className="text-sm">Use just the short name: letters, numbers and dashes.</p>}
-      </fieldset>
-    </section>
+        </div>
+        <p className={note}>{p.library !== '' && !validLibrary(p.library)
+          ? <span role="alert" className="text-[var(--fg)]">Use just the short name: letters, numbers and dashes.</span>
+          : "Optional: the short name in your library's Libby web address."}</p>
+      </div>
+    </div>
   );
 }
