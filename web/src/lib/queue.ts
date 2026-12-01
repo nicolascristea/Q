@@ -2,12 +2,13 @@ import type { Item } from './api';
 
 // Which queues to browse: 'mine' (your own pile) and/or group ids. Empty means everything.
 export type Sources = string[];
-export type Sort = 'date' | 'alpha' | 'added_by';
+export type Sort = 'date' | 'oldest' | 'alpha' | 'added_by';
 
 export const SORTS: { id: Sort; label: string }[] = [
-  { id: 'date', label: 'Newest first' },
+  { id: 'date', label: 'Newest' },
+  { id: 'oldest', label: 'Oldest' },
   { id: 'alpha', label: 'A to Z' },
-  { id: 'added_by', label: 'Added by' },
+  { id: 'added_by', label: 'From' },
 ];
 
 // Who put this in front of you: you, if it's in your own pile and nobody else shared it, else the first other sharer.
@@ -28,6 +29,7 @@ export function sortItems(items: Item[], sort: Sort): Item[] {
   const byDate = (a: Item, b: Item) => (b.last_seen ?? '').localeCompare(a.last_seen ?? '');
   const copy = [...items];
   if (sort === 'alpha') return copy.sort(byTitle);
+  if (sort === 'oldest') return copy.sort((a, b) => byDate(b, a));
   if (sort === 'added_by') {
     return copy.sort((a, b) => {
       const [x, y] = [addedBy(a), addedBy(b)];

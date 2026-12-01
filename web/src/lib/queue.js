@@ -1,7 +1,8 @@
 export const SORTS = [
-    { id: 'date', label: 'Newest first' },
+    { id: 'date', label: 'Newest' },
+    { id: 'oldest', label: 'Oldest' },
     { id: 'alpha', label: 'A to Z' },
-    { id: 'added_by', label: 'Added by' },
+    { id: 'added_by', label: 'From' },
 ];
 // Who put this in front of you: you, if it's in your own pile and nobody else shared it, else the first other sharer.
 export function addedBy(item) {
@@ -23,6 +24,8 @@ export function sortItems(items, sort) {
     const copy = [...items];
     if (sort === 'alpha')
         return copy.sort(byTitle);
+    if (sort === 'oldest')
+        return copy.sort((a, b) => byDate(b, a));
     if (sort === 'added_by') {
         return copy.sort((a, b) => {
             const [x, y] = [addedBy(a), addedBy(b)];

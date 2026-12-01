@@ -27,6 +27,7 @@ import { CardSkeletons, Message, Skeleton, ghost, solid } from './components/ui'
 import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
 import { countryOf } from './lib/country';
+import { when } from './lib/when';
 import { current, HOME, push, readHash, replace, samePage, type Loc, type Page } from './lib/nav';
 
 // Distance only means something for things you go to.
@@ -76,6 +77,7 @@ export default function App() {
   // Your own tab order: saved on your account, with a copy in this browser so it shows before /me answers.
   const [tabOrder, setTabOrder] = useState<string[] | null>(() => { try { return JSON.parse(localStorage.getItem('q-tab-order') ?? 'null'); } catch { return null; } });
   const [ordering, setOrdering] = useState(false);
+  const [showPast, setShowPast] = useState(false);
   const tabs = orderTabs(tabOrder);
   const saveTabOrder = (order: string[]) => {
     setTabOrder(order); setOrdering(false);
@@ -297,12 +299,15 @@ export default function App() {
   const inScope = activeTypes.length ? nearby.filter((i) => facets(i, tabId).some((f) => activeTypes.includes(f))) : nearby;
   const sorted = sortItems(inScope, prefs.sort);
   // Done and skipped things leave your own lists (they live in Account › Activity); search still finds them.
-  const items = sorted.filter((i) => i.status === 'to_do');
+  const toDo = sorted.filter((i) => i.status === 'to_do');
+  // Events that have already happened are hidden unless you ask for them (the toggle under the list/calendar switch).
+  const pastCount = tabId === 'events' ? toDo.filter((i) => when(i) === 'past').length : 0;
+  const items = tabId === 'events' && !showPast ? toDo.filter((i) => when(i) !== 'past') : toDo;
   // Search results: your Qs and sort apply, the tab's type and distance filters don't.
   const results = sortItems((found?.items ?? []).filter((i) => inSources(i, sources)), prefs.sort);
   // Pull down on a phone to fetch the list again, so catches filed since the page opened show up.
   // Clear every filter on this list: all types, any distance, every Q.
-  const showEverything = () => { setPickedTypes([]); if (near) updateDistance({ ...distance, radius: null }); updatePrefs({ ...prefs, sources: [] }); };
+  const showEverything = () => { setPickedTypes([]); setShowPast(true); if (near) updateDistance({ ...distance, radius: null }); updatePrefs({ ...prefs, sources: [] }); };
   const refresh = () => Promise.all([load(), groupsApi.list().then((r) => setGroups(r.groups)).catch(() => {})]);
   return (
     <>
@@ -397,6 +402,14 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+              </div>
+            )}
+            {tabId === 'events' && pastCount > 0 && (
+              <div className="flex justify-center">
+                <button onClick={() => setShowPast((v) => !v)} aria-pressed={showPast}
+                  className="flex h-9 items-center gap-xs rounded-full px-md text-sm font-medium text-[var(--fg-2)] ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)] hover:text-[var(--fg)]">
+                  {showPast ? `Hide ${pastCount} past` : `Show ${pastCount} past`}
+                </button>
               </div>
             )}
           </div>
