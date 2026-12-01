@@ -1,0 +1,52 @@
+import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
+// Dev-only mock of bulk screenshot upload (not wired in). Open /mock-bulk.html?s=<id> or with no ?s for all screens.
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import '../styles/index.css';
+import { Logo, QMark } from '../components/Logo';
+import { bigGhost, note } from '../components/ui';
+import { ToastView } from '../components/BacklogToast';
+const COLORS = ['#0a4947', '#6c1e56', '#00578f', '#23204c', '#942976', '#1e3239', '#00375a', '#451337', '#3e6064'];
+const photos = _jsxs("svg", { width: "26", height: "26", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [_jsx("rect", { x: "3", y: "4", width: "18", height: "16", rx: "3" }), _jsx("circle", { cx: "9", cy: "10", r: "1.8" }), _jsx("path", { d: "M21 16l-5-5-9 9" })] });
+const stack = _jsxs("svg", { width: "26", height: "26", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [_jsx("rect", { x: "6", y: "6", width: "14", height: "14", rx: "2.5" }), _jsx("path", { d: "M3 15V5.5A2.5 2.5 0 0 1 5.5 3H15" })] });
+function Page({ children, className = '' }) {
+    return _jsx("main", { className: `flex min-h-[844px] flex-col gap-xl px-lg pt-2xl pb-xl ${className}`, children: children });
+}
+// 1. Onboarding, step 2 of 2. Shown after name and home, once.
+function OnboardBacklog() {
+    return (_jsxs(Page, { children: [_jsxs("div", { className: "flex items-center justify-between", children: [_jsx(Logo, { size: 40 }), _jsx("span", { className: "text-sm text-[var(--fg-2)]", children: "2 of 2" })] }), _jsxs("div", { className: "flex flex-col gap-xs", children: [_jsx("h1", { className: "text-[38px] leading-tight font-light tracking-[-1px]", children: "Bring your backlog" }), _jsxs("p", { className: "text-[var(--fg-2)]", children: ["All those screenshots of places, shows, books and things to buy. Pick up to 500 and ", _jsx(QMark, {}), " files what it finds."] })] }), _jsxs("button", { className: "flex items-center gap-md rounded-[28px] bg-[var(--panel)] p-md text-left", children: [_jsx("span", { className: "flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--fg)] text-[var(--ground)]", children: photos }), _jsxs("span", { className: "flex flex-col", children: [_jsx("span", { className: "text-lg font-medium", children: "Choose screenshots" }), _jsx("span", { className: "text-sm text-[var(--fg-2)]", children: "Up to 500 now. 30 a day after that." })] })] }), _jsx("p", { className: note, children: "In Photos, open Screenshots, tap Select, then drag across rows to pick lots at once. Screenshots with nothing to file, like texts or receipts, are deleted once they're read." }), _jsxs("div", { className: "mt-auto flex flex-col gap-sm", children: [_jsx("button", { className: bigGhost, children: "Skip for now" }), _jsx("p", { className: "text-center text-sm text-[var(--fg-2)]", children: "You can do this later from Add." })] })] }));
+}
+// 6. Add sheet: the backlog entry sits under Screenshots until the allowance is used.
+function AddSheetEntry() {
+    const soft = 'bg-[color-mix(in_srgb,var(--ground)_9%,transparent)]';
+    return (_jsx("div", { className: "relative min-h-[844px] bg-[var(--ground)]", children: _jsx("div", { className: "absolute inset-x-0 bottom-0 top-[56px] flex flex-col rounded-t-[32px] bg-[var(--fg)] text-[var(--ground)]", children: _jsxs("div", { className: "flex flex-col gap-lg px-lg pt-md", children: [_jsx("span", { className: "mx-auto h-[5px] w-10 rounded-full bg-[var(--ground)] opacity-20" }), _jsxs("div", { className: "flex items-center justify-between", children: [_jsxs("h2", { className: "text-[34px] leading-tight font-light tracking-[-1px]", children: ["Add to your ", _jsx(QMark, { weight: "light" })] }), _jsx("span", { className: `flex h-11 w-11 items-center justify-center rounded-full ${soft}`, children: _jsx("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", children: _jsx("path", { d: "M6 6l12 12M18 6L6 18", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round" }) }) })] }), _jsxs("div", { className: `flex h-16 items-center rounded-full p-[6px] pl-lg ${soft}`, children: [_jsx("span", { className: "flex-1 text-lg opacity-55", children: "Paste a link" }), _jsx("span", { className: "flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[var(--ground)] text-[var(--fg)]", children: _jsx("svg", { width: "24", height: "24", viewBox: "0 0 24 24", fill: "none", children: _jsx("path", { d: "M5 12h13M13 6l6 6-6 6", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round" }) }) })] }), _jsxs("div", { className: `flex flex-col rounded-[28px] ${soft}`, children: [_jsxs("div", { className: "flex items-center gap-md p-md", children: [_jsx("span", { className: "flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--ground)] text-[var(--fg)]", children: photos }), _jsxs("span", { className: "flex flex-col", children: [_jsx("span", { className: "text-lg font-medium", children: "Screenshots" }), _jsx("span", { className: "text-sm opacity-70", children: "Posts, lists, menus. Up to 20 at once." })] })] }), _jsx("div", { className: "mx-md border-t border-[color-mix(in_srgb,var(--ground)_14%,transparent)]" }), _jsxs("div", { className: "flex items-center gap-md p-md", children: [_jsx("span", { className: "flex h-14 w-14 shrink-0 items-center justify-center rounded-full ring-2 ring-[var(--ground)]", children: stack }), _jsxs("span", { className: "flex flex-col", children: [_jsx("span", { className: "text-lg font-medium", children: "Your backlog" }), _jsx("span", { className: "text-sm opacity-70", children: "Up to 500 old screenshots, once." })] })] })] }), _jsx("p", { className: "text-sm opacity-70", children: "You can add 30 more today." })] }) }) }));
+}
+// The only progress UI: a toast over the list, in four states.
+const close = _jsx("button", { "aria-label": "Close", className: "-m-sm flex h-11 w-11 shrink-0 items-center justify-center", children: _jsx("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", children: _jsx("path", { d: "M6 6l12 12M18 6L6 18", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round" }) }) });
+const TOASTS = {
+    'toast-sending': { spinner: true, line: _jsxs(_Fragment, { children: ["Sending your backlog: 180 of 488. Keep ", _jsx(QMark, {}), " open."] }) },
+    'toast-paused': { spinner: false, line: _jsx(_Fragment, { children: "Backlog paused at 312 of 488. It carries on when you're back online." }), action: _jsx("button", { className: "shrink-0 font-medium text-[var(--label)]", children: "Try now" }) },
+    'toast-reading': { spinner: true, line: _jsx(_Fragment, { children: "Reading your backlog: 212 of 488 done, 61 things found." }) },
+    'toast-done': { spinner: false, line: _jsxs(_Fragment, { children: ["Backlog done. 143 things added to your ", _jsx(QMark, {}), ". 309 screenshots ignored, with nothing to file."] }), action: close },
+};
+function ListWithToast({ id }) {
+    const t = TOASTS[id];
+    const cards = ['Tartine morning buns', 'Past Lives', 'Kindred, Octavia Butler', 'Dandelion Chocolate', 'Point Reyes lighthouse', 'Mitski at the Greek'];
+    return (_jsxs("div", { "data-page": "places", className: "relative min-h-[844px] bg-[var(--ground)] text-[var(--fg)]", children: [_jsxs("div", { className: "flex flex-col gap-lg px-lg pt-xl", children: [_jsxs("div", { className: "flex items-center justify-between", children: [_jsx("span", { className: "h-11 w-11 rounded-full ring-2 ring-[var(--fg-2)] opacity-60" }), _jsx(Logo, { size: 36 }), _jsx("span", { className: "flex h-11 w-11 items-center justify-center rounded-full bg-[var(--fg-2)] text-sm font-medium text-[var(--ground)]", children: "DC" })] }), _jsx("h2", { className: "text-[32px] font-light tracking-[-1px]", children: "Places" }), _jsx("ul", { className: "grid grid-cols-2 gap-md", children: cards.map((c, i) => (_jsxs("li", { className: "flex flex-col overflow-hidden rounded-sm bg-[var(--panel)]", children: [_jsx("span", { className: "block aspect-square w-full", style: { background: COLORS[(i * 4 + 2) % COLORS.length] } }), _jsxs("span", { className: "flex flex-col gap-[2px] p-md", children: [_jsx("span", { className: "font-medium leading-snug", children: c }), _jsx("span", { className: "text-sm text-[var(--fg-2)]", children: "Just added" })] })] }, c))) })] }), _jsx("span", { className: "absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-[var(--ground)]" }), _jsx(ToastView, { ...t, className: "absolute inset-x-md bottom-[100px] mx-auto" }), _jsx("span", { className: "absolute bottom-[28px] left-1/2 flex h-14 w-[200px] -translate-x-1/2 items-center justify-center rounded-full bg-[var(--fg)] text-[var(--ground)] text-lg font-medium", children: "+ Add \u00B7 Search" })] }));
+}
+const SCREENS = [
+    { id: 'onboard', label: '1 · Onboarding step 2', el: _jsx(OnboardBacklog, {}) },
+    { id: 'add', label: '2 · Later, from Add', el: _jsx(AddSheetEntry, {}) },
+    { id: 'toast-sending', label: '3 · Toast: sending', el: _jsx(ListWithToast, { id: "toast-sending" }) },
+    { id: 'toast-reading', label: '4 · Toast: reading', el: _jsx(ListWithToast, { id: "toast-reading" }) },
+    { id: 'toast-done', label: '5 · Toast: done', el: _jsx(ListWithToast, { id: "toast-done" }) },
+    { id: 'toast-paused', label: '6 · Toast: offline', el: _jsx(ListWithToast, { id: "toast-paused" }) },
+];
+function Mock() {
+    const s = new URLSearchParams(location.search).get('s');
+    const one = SCREENS.find((x) => x.id === s);
+    if (one)
+        return _jsx("div", { className: "w-[390px]", children: one.el });
+    return (_jsx("div", { className: "flex flex-wrap gap-xl bg-[var(--color-ink)] p-xl", children: SCREENS.map((x) => (_jsxs("figure", { className: "flex flex-col gap-sm", children: [_jsx("figcaption", { className: "text-sm text-[var(--fg-2)]", children: x.label }), _jsx("div", { className: "w-[390px] overflow-hidden rounded-[28px] bg-[var(--ground)]", children: x.el })] }, x.id))) }));
+}
+createRoot(document.getElementById('root')).render(_jsx(StrictMode, { children: _jsx(Mock, {}) }));
