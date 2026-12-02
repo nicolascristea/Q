@@ -6,9 +6,10 @@ import { GoButton, bigGhost, pillField, pillInput } from './ui';
 const REQUEST_ACCESS_EMAIL = 'nick@selflux.com';
 
 // Sign in with a code or link sent by email. /invite/ links land here too, with a welcome for the shared Q.
-export function SignIn() {
+// again: the session died in the background. Say so, with the email filled in, and come back to the same view.
+export function SignIn({ again = null }: { again?: string | null }) {
   const invited = window.location.pathname.startsWith('/invite');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(again ?? '');
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [error, setError] = useState('');
   const [code, setCode] = useState('');
@@ -18,7 +19,7 @@ export function SignIn() {
     e.preventDefault();
     if (!email.trim()) return;
     setState('sending'); setError('');
-    const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
+    const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: again !== null ? window.location.href : window.location.origin } });
     if (error) { setError(friendly(error.message)); setState('error'); } else setState('sent');
   }
 
@@ -39,8 +40,9 @@ export function SignIn() {
     <main className="mx-auto flex min-h-[100dvh] max-w-[440px] flex-col justify-center gap-xl px-lg py-xl">
       <div className="flex flex-col items-center gap-md text-center">
         <h1><Logo size={84} /></h1>
+        {again !== null && <h2 className="text-[34px] leading-tight font-light tracking-[-0.5px]">Sign in again</h2>}
         <p className="text-lg text-[var(--fg-2)]">
-          {invited ? <>You've been invited to a shared <QMark />. Sign in with the email address the invite went to.</> : 'Your queue of things to read, watch, listen to and visit.'}
+          {again !== null ? <>You were signed out, so <QMark /> needs to check it's you. Your <QMark /> is just as you left it.</> : invited ? <>You've been invited to a shared <QMark />. Sign in with the email address the invite went to.</> : 'Your queue of things to read, watch, listen to and visit.'}
         </p>
       </div>
 
@@ -65,7 +67,10 @@ export function SignIn() {
             <GoButton label="Send sign-in code" busy={state === 'sending'} />
           </div>
           {state === 'error' && <p role="alert" className="px-lg text-center text-sm">{error}</p>}
-          {!invited && (
+          {again && (
+            <button type="button" onClick={() => setEmail('')} className="self-center text-sm font-medium text-[var(--label)]">Use a different email</button>
+          )}
+          {!invited && again === null && (
             <div className="flex flex-col gap-sm pt-lg">
               <p className="text-center text-sm text-[var(--fg-2)]">Q is invite-only. Not a member yet?</p>
               <a href={requestAccessHref} className={bigGhost}>Request access</a>

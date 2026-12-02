@@ -7,16 +7,22 @@ import { Pattern } from './Pattern';
 import { Message, Skeleton, ghost, solid, tick } from './ui';
 import { Popover } from './Popover';
 import { loadServices, mediaLinks } from '../lib/services';
+import { ConfirmSheet } from './edge/ConfirmSheet';
+import { QMark } from './Logo';
+import type { ToastAction } from './ui';
 
 // A phone-first sheet: picture, the essentials, one main action, then links, sharing, where it was seen and details.
 // Full screen on phones, a centred card from tablet up.
-export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+// onUndoable: after Mark done, Skip or Delete the sheet closes and the list shows a toast with Undo.
+export function ItemDetail({ id, onClose, onChanged, onUndoable }: {
+  id: string; onClose: () => void; onChanged: () => void; onUndoable?: (text: string, undo: ToastAction) => void;
+}) {
   const [data, setData] = useState<{ item: Item; sightings: Sighting[] } | null>(null);
   const [error, setError] = useState('');
   const [tagDraft, setTagDraft] = useState('');
   const [addingTag, setAddingTag] = useState(false);
-  // Done is final, so the first tap asks once more.
-  const [confirmDone, setConfirmDone] = useState(false);
+  // Delete on something others have asks first, in a sheet.
+  const [askDelete, setAskDelete] = useState(false);
   const [groups, setGroups] = useState<Group[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -40,6 +46,18 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
     catch (e) { setTagError(`Couldn't save that tag: ${(e as Error).message}`); }
   }
   const close = () => dialog.current?.close();
+  // Mark done, Skip and Delete close the sheet, and Undo puts back the status and any shares Delete withdrew.
+  async function leave(change: () => Promise<unknown>, text: string, withdrawn: Item['shares'] = []) {
+    if (!item) return;
+    const { id: itemId, status } = item;
+    try { await change(); } catch (e) { setError((e as Error).message); return; }
+    onChanged(); close();
+    onUndoable?.(text, { label: 'Undo', run: async () => {
+      for (const s of withdrawn ?? []) await api.share(itemId, s.group_id, s.note).catch(() => {});
+      await api.setStatus(itemId, status).catch(() => {});
+      onChanged();
+    } });
+  }
   const item = data?.item;
   const sightings = data?.sightings ?? [];
   const hero = item?.image_url ?? sightings.find((s) => s.image_url)?.image_url ?? null;
@@ -52,6 +70,11 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
   const byline = item ? [item.creator, item.year, item.price_text].filter(Boolean).join(' · ') : '';
   const notes = item?.shares?.filter((s) => !s.mine && s.note) ?? [];
   const sharedBy = item?.shares?.filter((s) => !s.mine) ?? [];
+  const myShares = item?.shares?.filter((s) => s.mine) ?? [];
+  // Who else is in the Qs you shared it to, for the Delete sheet.
+  const others = [...new Set(groups.filter((g) => myShares.some((s) => s.group_id === g.id))
+    .flatMap((g) => g.members.filter((m) => !m.me).map((m) => m.name.split(' ')[0])))];
+  const sharedIn = [...new Set(myShares.map((s) => s.group))];
 
   return (
     <dialog ref={dialog} onClose={onClose}
@@ -109,8 +132,8 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                 {!item.saved && <button onClick={() => act(() => api.save(item.id))} className={`${primary} flex-1`}>Add to your Q</button>}
                 {item.status === 'done'
                   ? <p className="flex h-12 flex-1 items-center justify-center gap-xs rounded-full bg-[var(--panel)] font-medium text-[var(--fg-2)]">✓ You did this</p>
-                  : <button onClick={() => (confirmDone ? act(() => api.setStatus(item.id, 'done')) : setConfirmDone(true))} onBlur={() => setConfirmDone(false)}
-                      className={`flex-1 ${item.saved || confirmDone ? primary : secondary}`}>{confirmDone ? 'Tap again: done is for good' : 'Mark done'}</button>}
+                  : <button onClick={() => leave(() => api.setStatus(item.id, 'done'), `${item.title} is done`)}
+                      className={`flex-1 ${item.saved ? primary : secondary}`}>Mark done</button>}
               </div>
             )}
 
@@ -245,7 +268,9 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
               {/* Whoever added it can Delete (off their lists and out of their groups); everyone else can Skip (off their own lists).
                   Both are restorable from Showing … skipped or deleted. */}
               {item.status !== 'dismissed' && (
-                <button onClick={() => act(async () => { await (item.added_by_me ? api.remove(item.id) : api.setStatus(item.id, 'dismissed')); close(); })}
+                <button onClick={() => item.added_by_me
+                    ? (myShares.length > 0 ? setAskDelete(true) : leave(() => api.remove(item.id), `Deleted ${item.title}`))
+                    : leave(() => api.setStatus(item.id, 'dismissed'), `Skipped ${item.title}`)}
                   className="h-10 px-md text-sm text-[var(--fg-2)] underline underline-offset-4">
                   {item.added_by_me ? 'Delete from your Q' : 'Skip this'}
                 </button>
@@ -254,9 +279,23 @@ export function ItemDetail({ id, onClose, onChanged }: { id: string; onClose: ()
           </>
         )}
       </div>
+      {askDelete && item && (
+        <ConfirmSheet title={`Delete ${item.title}?`} actions={[
+          { label: 'Take it out of my lists', kind: 'primary', onClick: () => { setAskDelete(false); leave(() => api.setStatus(item.id, 'dismissed'), `Took ${item.title} out of your lists`); } },
+          { label: 'Delete for everyone', onClick: () => { setAskDelete(false); leave(() => api.remove(item.id), `Deleted ${item.title} for everyone`, myShares); } },
+          { label: 'Cancel', kind: 'quiet', onClick: () => setAskDelete(false) },
+        ]}>
+          <p>
+            {others.length > 0 ? `${listNames(others)} ${others.length === 1 ? 'has' : 'have'} it` : "It's shared"} in {sharedIn.map((g, i) => <span key={g}>{i > 0 && (i === sharedIn.length - 1 ? ' and ' : ', ')}{g} <QMark /></span>)}
+            {notes.length > 0 && `, with ${notes.length === 1 ? 'a note' : `${notes.length} notes`}`}. Taking it out of your lists leaves it with them.
+          </p>
+        </ConfirmSheet>
+      )}
     </dialog>
   );
 }
+
+const listNames = (n: string[]) => n.length <= 1 ? (n[0] ?? '') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
 
 const primary = 'h-12 rounded-full bg-[var(--fg)] px-lg font-medium text-[var(--ground)] transition-opacity duration-200 hover:opacity-90';
 const secondary = 'h-12 rounded-full px-lg font-medium ring-1 ring-[var(--fg-2)] transition-colors duration-200 hover:bg-[var(--panel)]';

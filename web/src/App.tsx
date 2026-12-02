@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
-import { api, account, groups as groupsApi, type Home, type Me, type Item, type PileResponse } from './lib/api';
+import { api, account, inputs, groups as groupsApi, type Home, type Me, type Item, type PileResponse } from './lib/api';
 import { facetLabel, facets, TOPIC_TABS, UNTYPED, inSources, SORTS, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
 import { FilterMenu } from './components/FilterMenu';
 import { ShowingLine } from './components/ShowingLine';
@@ -19,12 +19,15 @@ import { TabOrder, pencil } from './components/TabOrder';
 import { SignIn } from './components/SignIn';
 import { ItemCard } from './components/ItemCard';
 import { ItemDetail } from './components/ItemDetail';
+import { PendingCards, usePending } from './components/Pending';
+import { Banner } from './components/edge/Banner';
+import { ago, flush, keepPile, keptPile, outbox, type Waiting } from './lib/offline';
 import { Profile } from './components/Profile';
 import { Groups } from './components/Groups';
 import { Help } from './components/Help';
-import { Logo, LogoSpinner } from './components/Logo';
+import { Logo, LogoSpinner, QMark } from './components/Logo';
 import { PullToRefresh } from './components/PullToRefresh';
-import { CardSkeletons, Message, Skeleton, ghost, solid } from './components/ui';
+import { CardSkeletons, Message, Skeleton, ghost, solid, useToast } from './components/ui';
 import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
 import { countryOf } from './lib/country';
@@ -60,6 +63,11 @@ function emptyText(tab: TabId): string {
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [view, setView] = useState<Page>(start.page);
+  const [toastNode, toast] = useToast();
+  // Set when the session died in the background: the email it belonged to, for "Sign in again".
+  const [again, setAgain] = useState<string | null>(null);
+  // When the list on screen is a kept copy from before the signal went.
+  const [keptAt, setKeptAt] = useState<number | null>(null);
   const [data, setData] = useState<PileResponse | null>(null);
   // Which list the data belongs to, so switching tabs shows a skeleton instead of the last tab's things.
   const [loadedKey, setLoadedKey] = useState('');
@@ -169,7 +177,13 @@ export default function App() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
+    // The Q API said the session is no good: sign out here only, keep the address and the view (it's in the URL).
+    const signedOut = () => supabase.auth.getSession().then(({ data: d }) => {
+      setAgain(d.session?.user.email ?? '');
+      supabase.auth.signOut({ scope: 'local' });
+    });
+    window.addEventListener('q:signed-out', signedOut);
+    return () => { data.subscription.unsubscribe(); window.removeEventListener('q:signed-out', signedOut); };
   }, []);
 
   // The tabs get the category row, filters and the Add/Search bar; Help, Shared Qs and Account have a × instead.
@@ -179,14 +193,33 @@ export default function App() {
     if (!session || !tabId) return;
     setError('');
     try {
-      setData(await api.pile(tabId));
-      setLoadedKey(tabId);
+      const d = await api.pile(tabId);
+      setData(d); setLoadedKey(tabId); setKeptAt(null);
+      keepPile(tabId, d);
     } catch (e) {
+      // No signal: show the last list this tab loaded, and say how old it is.
+      const kept = navigator.onLine ? null : keptPile(tabId);
+      if (kept) { setData(kept.data); setLoadedKey(tabId); setKeptAt(kept.at); return; }
       setError(navigator.onLine ? (e as Error).message : 'offline');
       setData(null);
     }
   }, [session, tabId]);
   useEffect(() => { load(); }, [load]);
+  // Back online: send links that waited on this phone, then reload.
+  const [waiting, setWaiting] = useState(outbox().length);
+  useEffect(() => {
+    if (!session) return;
+    const send = (w: Waiting) => { const f = new FormData(); f.set('text', w.link); if (w.note) f.set('note', w.note); return inputs.add(f); };
+    const online = () => flush(send).then((n) => { if (n) toast(`Sent ${n === 1 ? 'the link' : `${n} links`} you added offline`); load(); pending.refresh(); });
+    const count = () => setWaiting(outbox().length);
+    online();
+    window.addEventListener('online', online);
+    window.addEventListener('q:outbox', count);
+    return () => { window.removeEventListener('online', online); window.removeEventListener('q:outbox', count); };
+  }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Just-added things wait at the front of the list until Q has read them; when one lands, the list reloads.
+  const pending = usePending(!!session, load);
+  useEffect(() => { if (!adding) pending.refresh(); }, [adding]); // eslint-disable-line react-hooks/exhaustive-deps
   const loadFound = useCallback(async () => {
     if (!session || !searchQ) return;
     setSearchError('');
@@ -219,7 +252,7 @@ export default function App() {
   useEffect(() => { document.body.dataset.page = page; }, [page]);
 
   if (session === undefined) return <main className="flex min-h-screen items-center justify-center"><LogoSpinner size={64} /></main>;
-  if (!session) return <SignIn />;
+  if (!session) return <SignIn again={again} />;
   // First run. (An older API that doesn't send onboarded_at never triggers it.)
   if (me && me.member.onboarded_at === null) {
     return <Onboarding initial={{ first: me.member.first_name ?? '', last: me.member.last_name ?? '' }} onDone={loadMe} />;
@@ -229,7 +262,10 @@ export default function App() {
 
   const card = (i: Item) => <ItemCard key={i.id} item={i} onOpen={() => openItem(i.id)} />;
   const grid = (items: Item[]) => (
-    <div className="grid grid-cols-1 gap-md min-[400px]:grid-cols-2 tablet:grid-cols-3 desktop:grid-cols-4">{items.map(card)}</div>
+    <div className="grid grid-cols-1 gap-md min-[400px]:grid-cols-2 tablet:grid-cols-3 desktop:grid-cols-4">
+      {tabId && <PendingCards tab={tabId} captures={pending.captures} onRetry={pending.retry} onRemove={pending.remove} />}
+      {items.map(card)}
+    </div>
   );
 
   function travel(items: Item[]) {
@@ -412,6 +448,12 @@ export default function App() {
             </div>
           )}
           <div className="flex flex-col gap-sm">
+            {(keptAt || waiting > 0) && (
+              <Banner icon="offline">
+                {keptAt ? <>You're offline. This is your <QMark /> from <b className="font-medium">{ago(keptAt)}</b>. </> : null}
+                {waiting > 0 ? `${waiting === 1 ? 'A link you added waits' : `${waiting} links you added wait`} on this phone until you're back online.` : keptAt ? 'Anything you add waits on this phone.' : ''}
+              </Banner>
+            )}
             <div className={`menu-row ${loading || error ? 'invisible' : ''}`}>
               <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}
                 count={items.length} tab={tabId} />
@@ -448,7 +490,7 @@ export default function App() {
           onSaved={loadMe} onSignOut={() => supabase.auth.signOut()} onOpen={openItem} version={version} />}
         {view.kind === 'help' && <Help />}
         {view.kind === 'tab' && data && !loading && (
-          items.length === 0
+          items.length === 0 && pending.captures.length === 0
             ? (data.items.some((i) => i.status === 'to_do')
               ? <Message tab={view.tab} seed="filtered" title="Nothing matches these filters"
                   action={<button onClick={showEverything} className={ghost}>Show everything</button>}>
@@ -478,7 +520,8 @@ export default function App() {
         onClose={closeSearch} onAdd={openAdd} />}
       {!adding && <BacklogToast onFinished={load} />}
       {adding && <AddSheet origin={adding} fromShare={fromShare} onClose={closeAdd} />}
-      {open && <ItemDetail id={open} onClose={closeItem} onChanged={() => { load(); loadFound(); setVersion((v) => v + 1); }} />}
+      {open && <ItemDetail id={open} onClose={closeItem} onChanged={() => { load(); loadFound(); setVersion((v) => v + 1); }} onUndoable={toast} />}
+      {toastNode}
     </div>
     </PullToRefresh>
     {listing && searchQ && (

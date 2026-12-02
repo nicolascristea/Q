@@ -26,6 +26,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token ?? ''}`, ...(init?.headers ?? {}) },
   });
   const body = await res.json().catch(() => ({}));
+  // A session that died in the background (expired, or signed out elsewhere): App swaps in "Sign in again".
+  if (res.status === 401 && token) window.dispatchEvent(new Event('q:signed-out'));
   if (!res.ok) throw new Error(body.error ?? `Q API ${res.status}`);
   return body as T;
 }
@@ -42,7 +44,7 @@ export const api = {
   setKind: (id: string, kind: string) => call<{ kind: string }>(`/items/${id}/kind`, { method: 'POST', body: JSON.stringify({ kind }) }),
   setTags: (id: string, tags: string[]) => call<{ tags: string[] }>(`/items/${id}/tags`, { method: 'POST', body: JSON.stringify({ tags }) }),
   save: (id: string) => call(`/items/${id}/save`, { method: 'POST' }),
-  share: (id: string, group_id: string) => call(`/items/${id}/share`, { method: 'POST', body: JSON.stringify({ group_id }) }),
+  share: (id: string, group_id: string, note?: string | null) => call(`/items/${id}/share`, { method: 'POST', body: JSON.stringify({ group_id, note }) }),
   unshare: (id: string, group_id: string) => call(`/items/${id}/unshare`, { method: 'POST', body: JSON.stringify({ group_id }) }),
 };
 
@@ -71,7 +73,14 @@ export const account = {
   setTabOrder: (order: string[]) => call('/me/tab-order', { method: 'POST', body: JSON.stringify({ order }) }),
   saveProfile: (p: { first_name: string; last_name?: string; location?: string; lat?: number; lng?: number }) =>
     call<{ ok: true; home: Home | null; location_found: boolean | null }>('/me/profile', { method: 'POST', body: JSON.stringify(p) }),
+  // Your own Q as a CSV, one row per thing.
+  exportCsv: () => call<{ filename: string; rows: number; csv: string }>('/me/export'),
+  deleteAccount: () => call('/me/delete', { method: 'POST', body: JSON.stringify({ confirm: 'DELETE' }) }),
+  // Removed from a shared Q, or it was deleted, while you were away. Shared Qs shows each once.
+  notices: () => call<{ notices: Notice[] }>('/me/notices'),
+  seenNotice: (id: string) => call(`/me/notices/${id}/seen`, { method: 'POST', body: '{}' }),
 };
+export type Notice = { id: string; kind: 'removed' | 'deleted'; group_name: string; actor_name: string | null; things: number; created_at: string };
 
 export type Capture = {
   id: string; source: string; status: 'new' | 'processing' | 'done' | 'no_items' | 'error';
@@ -93,10 +102,14 @@ export const inputs = {
     const { data } = await supabase.auth.getSession();
     const res = await fetch(`${BASE}/captures`, { method: 'POST', body: form, headers: { authorization: `Bearer ${data.session?.access_token ?? ''}` } });
     const body = await res.json().catch(() => ({}));
+    if (res.status === 401 && data.session) window.dispatchEvent(new Event('q:signed-out'));
     if (!res.ok) throw new Error(body.error ?? `Q API ${res.status}`);
     return body as { results: IngestResult[]; queued: number; remaining_today: number | null };
   },
   recent: () => call<{ captures: Capture[]; remaining_today: number | null }>('/captures'),
+  // Something Q couldn't read: read it again, or take it away.
+  retry: (id: string) => call(`/captures/${id}/retry`, { method: 'POST', body: '{}' }),
+  remove: (id: string) => call(`/captures/${id}/remove`, { method: 'POST', body: '{}' }),
   // How far along this person's backlog is. `left` is null for the owner, who has no limit.
   backlog: () => call<Backlog>('/captures/backlog'),
   tokens: () => call<{ tokens: Token[] }>('/tokens'),
