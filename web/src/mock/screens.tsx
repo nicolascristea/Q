@@ -7,6 +7,8 @@ import { group, heading, row, rowAction, rule, tick, pillField, pillInput, GoBut
 import { Toast } from '../components/edge/Toast';
 import { Banner, Icon } from '../components/edge/Banner';
 import { PendingCard } from '../components/edge/PendingCard';
+import { Incoming } from '../components/Pending';
+import type { Capture } from '../lib/api';
 import { ConfirmSheet } from '../components/edge/ConfirmSheet';
 import { CloseBar, DetailTop, Grid, ListHead, Nav, Page, Pills, TopBar, bigPrimary, bigSecondary, bigFull, bigFullOutline, family, item, label } from './kit';
 
@@ -20,6 +22,19 @@ const ramen = item('r', 'Marufuku Ramen', 'places', { address: '1581 Webster St,
 
 // A Q in a line of text, the way the app writes the names of Qs.
 const Qm = () => <QMark weight="regular" />;
+
+const at = (minAgo: number) => new Date(Date.now() - minAgo * 60e3).toISOString();
+const cap = (id: string, status: Capture['status'], minAgo: number, extra: Partial<Capture> = {}): Capture => ({
+  id, source: 'email', status, captured_at: at(minAgo), processed_at: status === 'new' ? null : at(minAgo - 2), ig_post_url: null, note: null, items: 0, image_url: null, ...extra,
+});
+const incomingMock: Capture[] = [
+  ...Array.from({ length: 7 }, (_, i) => cap(`r${i}`, 'new', 92 - i * 6)),
+  cap('r7', 'processing', 20, { note: 'https://www.instagram.com/p/C9xkQ2/' }),
+  cap('f1', 'no_items', 300),
+  cap('f2', 'error', 400, { note: 'https://resy.com/cities/sf/venues/zuni' }),
+  cap('d1', 'done', 600, { items: 2 }),
+  cap('d2', 'done', 640, { items: 1, note: 'https://letterboxd.com/film/past-lives/' }),
+];
 
 export type Screen = { id: string; title: string; scenario: string; page: string; render: () => ReactNode };
 
@@ -66,6 +81,43 @@ export const SCREENS: Screen[] = [
         <Nav />
       </Page>
     ),
+  },
+  {
+    id: 'incoming-tab', page: 'places', title: 'Incoming: Places stays clean',
+    scenario: 'Places shows only filed places. While Q reads what you sent, the top bar shows the turning Q and how many are in, next to Shared Qs. Tap it for Incoming.',
+    render: () => (
+      <Page page="places">
+        <ListHead tab="places" n={4} incoming={[36, 1]} />
+        <Grid>{[tartine, sauna, zuni, ramen].map((i) => <ItemCard key={i.id} item={i} onOpen={open} />)}</Grid>
+        <Nav />
+      </Page>
+    ),
+  },
+  {
+    id: 'incoming-failed-only', page: 'places', title: 'Incoming: only a failure left',
+    scenario: 'Nothing is reading, but one screenshot could not be read. The top bar shows a tray with a dot until you deal with it or a day passes.',
+    render: () => (
+      <Page page="places">
+        <ListHead tab="places" n={4} incoming={[0, 1]} />
+        <Grid>{[tartine, sauna, zuni, ramen].map((i) => <ItemCard key={i.id} item={i} onOpen={open} />)}</Grid>
+        <Nav />
+      </Page>
+    ),
+  },
+  {
+    id: 'incoming-page', page: 'account', title: 'Incoming page',
+    scenario: 'The page itself: Reading (oldest first, with a plain note when the reader is behind), Couldn\u2019t read with Try again or Remove, and what was filed today. Things leave Reading and appear in their tab as soon as they are filed.',
+    render: () => (
+      <Page page="account" list={false}>
+        <CloseBar />
+        <Incoming captures={incomingMock} onRetry={noop} onRemove={noop} />
+      </Page>
+    ),
+  },
+  {
+    id: 'incoming-empty', page: 'account', title: 'Incoming, nothing in',
+    scenario: 'Reached from a link or Back when everything is filed.',
+    render: () => <Page page="account" list={false}><CloseBar /><Incoming captures={[]} onRetry={noop} onRemove={noop} /></Page>,
   },
   {
     id: 'offline-list', page: 'places', title: 'Offline, showing what you had',
