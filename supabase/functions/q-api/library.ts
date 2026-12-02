@@ -24,9 +24,9 @@ export function isCategory(v: unknown): v is LibraryCategory {
 export function guessCategory(kind: string | null, subtype: string | null): LibraryCategory {
   const s = (subtype ?? '').toLowerCase();
   if (s === 'poster' || s === 'typography') return 'poster';
-  if (s === 'illustration' || s === 'art' || s === 'generative') return 'art';
+  if (['illustration', 'art', 'generative', 'digital-art', 'digital art'].includes(s)) return 'art';
   if (s === 'interface' || s === 'website' || s === 'web' || kind === 'website') return 'website';
-  if (s === 'photography' || s === 'photo') return 'photo';
+  if (['photography', 'photo', 'still', 'film-still', 'architecture', 'interior'].includes(s)) return 'photo';
   if (s === 'motion' || s === 'animation' || kind === 'video') return 'motion-graphics';
   return 'reference';
 }

@@ -321,15 +321,23 @@ async function fileInLibrary(entityId: string, form: FormData) {
   if (up1.error || up2.error) throw new HttpError(502, 'could not save to the Design Library bucket');
   const publicUrl = (p: string) => bucket.getPublicUrl(p).data.publicUrl;
 
+  // Moodboard fields the first 1,087 rows never had: the dominant colour, overall tone, contrast and lettering.
+  const hex = String(form.get('primary_color') ?? '').trim().toLowerCase();
+  const primaryColor = /^#[0-9a-f]{6}$/.test(hex) ? hex : null;
+  const tone = String(form.get('brightness') ?? '').trim().toLowerCase();
+  const brightness = ['light', 'mid', 'dark'].includes(tone) ? tone : null;
+  const highContrast = form.get('high_contrast') === 'true', hasTypography = form.get('has_typography') === 'true';
   const caught = e.captured_at ? new Date(e.captured_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : null;
   const row = await sql.begin(async (tx) => {
     const [r] = await tx`
       insert into public.design_library (filename, media_type, original_url, thumbnail_url, description, tags, orientation,
-                                         width, height, aspect_ratio, source_url, notes)
+                                         width, height, aspect_ratio, source_url, notes,
+                                         primary_color, brightness, high_contrast, has_typography)
       values (${name}, ${e.library.category}, ${publicUrl(`${folder}/original/${name}`)}, ${publicUrl(`${folder}/thumbnails/${thumbName}`)},
               ${description}, ${sql.array(tags)}, ${orientation(size.width, size.height)}, ${size.width}, ${size.height},
               ${Math.round((size.width / size.height) * 100) / 100}, ${e.ig_post_url ?? null},
-              ${`From Q: ${e.title}${caught ? `, caught ${caught}` : ''}`})
+              ${`From Q: ${e.title}${caught ? `, caught ${caught}` : ''}`},
+              ${primaryColor}, ${brightness}, ${highContrast}, ${hasTypography})
       returning id`;
     await tx`update catch.entities set design_library_id = ${r.id},
                details = jsonb_set(details, '{library}', (details->'library') || jsonb_build_object('status', 'done', 'filed_at', now())),
@@ -369,7 +377,8 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
   }
 
   // GET /library/queue?limit=  — what the Mac mini's library step should file next (library owners' tokens only).
-  // POST /library/:id/done  multipart: original (the artwork, cropped), thumbnail (JPEG), description, tags (JSON array)  — file it in public.design_library.
+  // POST /library/:id/done  multipart: original (the artwork, cropped), thumbnail (JPEG), description, tags (JSON array),
+  // and optionally primary_color (#hex), brightness (light|mid|dark), high_contrast, has_typography (true|false)  — file it in public.design_library.
   if (path[0] === 'library') {
     if (!adminIds().has(caller.userId)) throw new HttpError(404, 'no such route');
     if (req.method === 'GET' && path[1] === 'queue') {

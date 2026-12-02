@@ -21,9 +21,9 @@ export type LibraryEntry = { status: 'queued' | 'done' | 'suggested'; category: 
 export function guessCategory(item: Item): LibraryCategory {
   const s = (item.subtype ?? '').toLowerCase();
   if (s === 'poster' || s === 'typography') return 'poster';
-  if (s === 'illustration' || s === 'art' || s === 'generative') return 'art';
+  if (['illustration', 'art', 'generative', 'digital-art', 'digital art'].includes(s)) return 'art';
   if (s === 'interface' || s === 'website' || s === 'web' || item.kind === 'website') return 'website';
-  if (s === 'photography' || s === 'photo') return 'photo';
+  if (['photography', 'photo', 'still', 'film-still', 'architecture', 'interior'].includes(s)) return 'photo';
   if (s === 'motion' || s === 'animation' || item.kind === 'video') return 'motion-graphics';
   return 'reference';
 }

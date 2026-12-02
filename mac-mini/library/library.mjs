@@ -153,6 +153,7 @@ async function fileOne(item) {
     form.set('thumbnail', new Blob([readFileSync(thumb)], { type: 'image/jpeg' }), 'thumb.jpg');
     form.set('description', String(entry.description ?? ''));
     form.set('tags', JSON.stringify(entry.tags ?? []));
+    for (const k of ['primary_color', 'brightness', 'high_contrast', 'has_typography']) if (entry[k] != null) form.set(k, String(entry[k]));
     const done = await api(`/library/${item.id}/done`, { method: 'POST', body: form });
     console.log(`filed ${item.id} "${item.title}" as ${item.library.category} -> ${done.design_library_id}`);
   } finally {
