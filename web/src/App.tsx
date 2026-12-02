@@ -323,6 +323,20 @@ export default function App() {
     });
   }
 
+  // Style reads in three sections, Fashion, Beauty and Interiors, each kept in the chosen sort. Empty ones are left out.
+  function style(items: Item[]) {
+    const order = ['fashion', 'beauty', 'interiors'];
+    const sections = [...order.map((t) => ({ title: facetLabel(t), items: items.filter((i) => i.subtype === t) })),
+      { title: 'Other', items: items.filter((i) => !order.includes(i.subtype ?? '')) }].filter((s) => s.items.length > 0);
+    if (sections.length < 2) return grid(items);
+    return sections.map((s) => (
+      <section key={s.title} className="flex flex-col gap-lg">
+        <h2 className="text-[32px] font-light tracking-[-1px] tablet:text-[38px]">{s.title}</h2>
+        {grid(s.items)}
+      </section>
+    ));
+  }
+
   // Drop selections for groups you're no longer in, then filter and sort on this device.
   const sources = prefs.sources.filter((s) => s === 'mine' || groups.some((g) => g.id === s));
   const inSource = (data?.items ?? []).filter((i) => inSources(i, sources));
@@ -501,6 +515,7 @@ export default function App() {
                   Paste a link or a screenshot, and Q works out what it is.
                 </Message>)
             : view.tab === 'travel' && travelSort === 'recommended' ? travel(items)
+            : view.tab === 'style' ? style(items)
             : view.tab === 'events' && eventView === 'calendar' ? <EventCalendar items={items} onOpen={openItem} />
             : grid(items)
         )}
