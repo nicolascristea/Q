@@ -32,10 +32,9 @@ export function Page({ page, children, list = true }: { page: string; children: 
 export function TopBar({ groups = false, help = false, incoming }: { groups?: boolean; help?: boolean; incoming?: [number, number] }) {
   return (
     <header className="grid grid-cols-[1fr_auto_1fr] items-center">
-      <span className="justify-self-start"><HelpButton onClick={noop} current={help} /></span>
+      <span className="flex items-center gap-xs justify-self-start"><HelpButton onClick={noop} current={help} />{incoming && <IncomingButton reading={incoming[0]} onClick={noop} />}</span>
       <span className="leading-none"><Logo size={36} /></span>
       <span className="flex items-center gap-xs justify-self-end">
-        {incoming && <IncomingButton reading={incoming[0]} failed={incoming[1]} onClick={noop} />}
         <GroupsButton onClick={noop} current={groups} />
         <span className="ml-xs"><Avatar text="NC" name="Nick Cristea" onProfile={noop} /></span>
       </span>

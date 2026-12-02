@@ -84,21 +84,10 @@ export const SCREENS: Screen[] = [
   },
   {
     id: 'incoming-tab', page: 'places', title: 'Incoming: Places stays clean',
-    scenario: 'Places shows only filed places. While Q reads what you sent, the top bar shows the turning Q and how many are in, next to Shared Qs. Tap it for Incoming.',
+    scenario: 'Places shows only filed places. While Q reads what you sent, the top bar shows the turning Q and how many are in, right of Help. It is gone when nothing is being read. Tap it for Incoming.',
     render: () => (
       <Page page="places">
-        <ListHead tab="places" n={4} incoming={[36, 1]} />
-        <Grid>{[tartine, sauna, zuni, ramen].map((i) => <ItemCard key={i.id} item={i} onOpen={open} />)}</Grid>
-        <Nav />
-      </Page>
-    ),
-  },
-  {
-    id: 'incoming-failed-only', page: 'places', title: 'Incoming: only a failure left',
-    scenario: 'Nothing is reading, but one screenshot could not be read. The top bar shows a tray with a dot until you deal with it or a day passes.',
-    render: () => (
-      <Page page="places">
-        <ListHead tab="places" n={4} incoming={[0, 1]} />
+        <ListHead tab="places" n={4} incoming={[36, 0]} />
         <Grid>{[tartine, sauna, zuni, ramen].map((i) => <ItemCard key={i.id} item={i} onOpen={open} />)}</Grid>
         <Nav />
       </Page>

@@ -425,10 +425,12 @@ export default function App() {
       ) : (
         // Help on the left, the Q in the middle (home), Shared Qs and you on the right.
         <header className="grid grid-cols-[1fr_auto_1fr] items-center">
-          <span className="justify-self-start"><HelpButton onClick={() => goPage({ kind: 'help' })} current={false} /></span>
+          <span className="flex items-center gap-xs justify-self-start">
+            <HelpButton onClick={() => goPage({ kind: 'help' })} current={false} />
+            <IncomingButton reading={pending.counts.reading} onClick={() => goPage({ kind: 'incoming' })} />
+          </span>
           <button onClick={() => goTab(tabs[0].id)} className="leading-none" aria-label="Q home"><Logo size={36} /></button>
           <span className="flex items-center gap-xs justify-self-end">
-            <IncomingButton reading={pending.counts.reading} failed={pending.counts.failed} onClick={() => goPage({ kind: 'incoming' })} />
             <GroupsButton onClick={() => goPage({ kind: 'groups' })} current={false} />
             <span className="ml-xs"><Avatar text={initials(me?.member.first_name, me?.member.last_name, me?.member.display_name || email)}
               name={fullName} onProfile={() => goPage({ kind: 'profile' })} /></span>

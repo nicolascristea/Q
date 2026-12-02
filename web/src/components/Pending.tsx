@@ -69,23 +69,14 @@ const clock = (iso: string) => {
   return today ? t : `${d.toLocaleDateString([], { weekday: 'short' })} ${t}`;
 };
 
-// In the top bar, next to Shared Qs, only while there's something to see: the turning Q and how many are reading,
-// or a dot when the only thing left is something Q couldn't read.
-export function IncomingButton({ reading: n, failed: f, onClick }: { reading: number; failed: number; onClick: () => void }) {
-  if (n === 0 && f === 0) return null;
-  const what = n ? `Incoming: ${n} being read` : `Incoming: ${f} couldn't be read`;
+// In the top bar, right of Help, only while Q is reading something: the turning Q and how many.
+export function IncomingButton({ reading: n, onClick }: { reading: number; onClick: () => void }) {
+  if (n === 0) return null;
   return (
-    <button onClick={onClick} aria-label={what} title={what}
+    <button onClick={onClick} aria-label={`Incoming: ${n} being read`} title="Incoming"
       className="flex h-10 items-center gap-[6px] rounded-full px-sm transition-colors duration-200 hover:bg-[var(--panel)]">
-      {n > 0
-        ? <><LogoSpinner size={24} label="" className="text-[var(--label)]" /><span className="text-sm font-medium tabular-nums">{n}</span></>
-        : <span className="relative flex h-6 w-6 items-center justify-center">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3.5 13.5l2.6-7.2A2 2 0 0 1 8 5h8a2 2 0 0 1 1.9 1.3l2.6 7.2V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" />
-              <path d="M3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5" />
-            </svg>
-            <span className="absolute -top-[1px] -right-[1px] h-[9px] w-[9px] rounded-full bg-[var(--label)] ring-2 ring-[var(--ground)]" />
-          </span>}
+      <LogoSpinner size={24} label="" className="text-[var(--label)]" />
+      <span className="text-sm font-medium tabular-nums">{n}</span>
     </button>
   );
 }
