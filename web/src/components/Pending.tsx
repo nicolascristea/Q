@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { inputs, type Capture } from '../lib/api';
 import { PendingCard } from './edge/PendingCard';
-import { LogoSpinner } from './Logo';
 
 // What you've sent that Q hasn't filed yet lives on its own page, Incoming, never in the tabs.
 // A thing only shows up in Places, Film & TV and the rest once Q has read it.
@@ -69,14 +68,23 @@ const clock = (iso: string) => {
   return today ? t : `${d.toLocaleDateString([], { weekday: 'short' })} ${t}`;
 };
 
-// In the top bar, right of Help, only while Q is reading something: the turning Q and how many.
+// In the top bar, right of Help, only while Q is reading something: a green ring the size of Help's,
+// with how many are being read inside and a small dot running round it.
 export function IncomingButton({ reading: n, onClick }: { reading: number; onClick: () => void }) {
   if (n === 0) return null;
+  const slow = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const text = n > 99 ? '99+' : String(n);
   return (
     <button onClick={onClick} aria-label={`Incoming: ${n} being read`} title="Incoming"
-      className="flex h-10 items-center gap-[6px] rounded-full px-sm transition-colors duration-200 hover:bg-[var(--panel)]">
-      <LogoSpinner size={24} label="" className="text-[var(--label)]" />
-      <span className="text-sm font-medium tabular-nums">{n}</span>
+      className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--label)] transition-colors duration-200 hover:bg-[var(--panel)]">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="1.6" />
+        <text x="12" y="12" textAnchor="middle" dominantBaseline="central" fill="currentColor"
+          fontSize={text.length > 2 ? 6.5 : 8.5} fontWeight="600" fontFamily="inherit">{text}</text>
+        <circle cx="12" cy="2" r="1.9" fill="currentColor">
+          <animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur={slow ? '6s' : '1.6s'} repeatCount="indefinite" />
+        </circle>
+      </svg>
     </button>
   );
 }
