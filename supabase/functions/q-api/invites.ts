@@ -35,7 +35,7 @@ export function adminIds(): Set<string> {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-export const TAGLINE = 'Your queue of things to read, watch, listen to and visit.';
+export const TAGLINE = 'One place to save and share things you want to do.';
 
 export type InviteEmail = { from: string; to: string; name: string | null; note: string | null; key: string; link: string; expires: Date };
 
@@ -57,7 +57,7 @@ export function inviteEmail(e: InviteEmail): { subject: string; html: string; te
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;text-align:center">
 <tr><td align="center"><img src="https://q.selflux.com/email-logo.png" width="64" height="77" alt="Q" style="display:block;margin:0 auto"></td></tr>
 <tr><td style="padding:28px 0 8px;font-weight:300;font-size:32px;line-height:1.2;color:#e6e6e6">${esc(e.from)} invited you to Q</td></tr>
-<tr><td style="padding:0 0 28px;font-size:17px;line-height:1.5;color:#aaccd0">${TAGLINE}</td></tr>
+<tr><td style="padding:0 0 28px;font-size:17px;line-height:1.5;color:#aaccd0">${TAGLINE.replace(" and share ", " and share<br>")}</td></tr>
 ${e.note ? `<tr><td style="padding:0 0 28px;font-size:17px;line-height:1.5;font-style:italic;color:#e6e6e6">\u201c${esc(e.note)}\u201d</td></tr>` : ''}
 <tr><td align="center" style="padding:0 0 32px"><a href="${esc(e.link)}" style="display:block;background:#e6e6e6;color:#0a4947;text-decoration:none;font-size:18px;font-weight:500;border-radius:999px;padding:18px 24px">Open your invite</a></td></tr>
 <tr><td style="padding:0 0 8px;font-size:14px;color:#aaccd0">Or go to q.selflux.com and use this key</td></tr>

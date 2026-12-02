@@ -84,7 +84,7 @@ function Email() {
         <Logo size={56} />
         <h1 className="text-[30px] leading-tight font-light tracking-[-0.5px]">Nick invited you to <QMark weight="light" /></h1>
         <p className="border-l-2 border-[#ccc] pl-md italic text-[#444]">The app I keep telling you about. Put your restaurant list in it.</p>
-        <p>Q is your queue of things to read, watch, listen to and visit. Screenshot something, and Q files it for you.</p>
+        <p>Q is one place to save and share things you want to do. Screenshot something, and Q files it for you.</p>
         <span className="flex h-14 items-center justify-center rounded-full bg-[#1b1b1b] text-lg font-medium text-white">Open your invite</span>
         <p className="text-sm text-[#555]">Or go to q.selflux.com and use this key:</p>
         <p className="text-center font-mono text-[26px] tracking-[0.15em]">QK7X-M2PQ</p>
@@ -101,7 +101,7 @@ function Join({ bad = false }: { bad?: boolean }) {
       <div className="flex flex-col items-center gap-md text-center">
         <h1><Logo size={84} /></h1>
         <h2 className="text-[34px] leading-tight font-light tracking-[-0.5px]">{bad ? 'That key has been used' : <>Nick invited you</>}</h2>
-        <p className={`text-lg ${dim}`}>{bad ? <>Each key opens one <QMark />. If it's yours and you've already joined, just sign in. Otherwise ask Nick for a new one.</> : <>Sign in with your email to start your own <span className="whitespace-nowrap"><QMark />.</span> Your queue of things to read, watch, listen to and visit.</>}</p>
+        <p className={`text-lg ${dim}`}>{bad ? <>Each key opens one <QMark />. If it's yours and you've already joined, just sign in. Otherwise ask Nick for a new one.</> : <>Sign in with your email to start your own <span className="whitespace-nowrap"><QMark />.</span> One place to save and share things you want to do.</>}</p>
       </div>
       {bad ? (
         <div className="flex flex-col gap-sm">
@@ -129,7 +129,7 @@ function SignInKey() {
     <main className="mx-auto flex min-h-[844px] max-w-[440px] flex-col justify-center gap-xl px-lg py-xl">
       <div className="flex flex-col items-center gap-md text-center">
         <h1><Logo size={84} /></h1>
-        <p className={`text-lg ${dim}`}>Your queue of things to read, watch, listen to and visit.</p>
+        <p className={`text-lg ${dim}`}>One place to save and share things you want to do.</p>
       </div>
       <div className="flex flex-col gap-md">
         <div className={pillField}>
