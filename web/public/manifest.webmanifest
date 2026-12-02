@@ -1,7 +1,7 @@
 {
   "name": "Q",
   "short_name": "Q",
-  "description": "Your queue of things to read, watch, listen to and visit.",
+  "description": "One place to save and share things you want to do.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

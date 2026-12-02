@@ -35,33 +35,35 @@ export function adminIds(): Set<string> {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
+export const TAGLINE = 'One place to save and share things you want to do.';
+
 export type InviteEmail = { from: string; to: string; name: string | null; note: string | null; key: string; link: string; expires: Date };
 
 export function inviteEmail(e: InviteEmail): { subject: string; html: string; text: string } {
   const until = e.expires.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const hi = e.name ? `Hi ${e.name},` : 'Hi,';
-  const subject = `${e.from} invited you to Q`;
+    const subject = `${e.from} invited you to Q`;
   const text = [
-    hi, '',
-    `${e.from} invited you to Q, your queue of things to read, watch, listen to and visit.`,
+    `${e.from} invited you to Q.`, TAGLINE,
     ...(e.note ? ['', `"${e.note}"`] : []),
     '', `Open your invite: ${e.link}`,
     '', `Or go to q.selflux.com and use this key: ${showKey(e.key)}`,
     `It works once, until ${until}. Sign in with any email you like.`,
   ].join('\n');
-  const html = `<!doctype html><html><body style="margin:0;background:#f3f3f1;font-family:'Albert Sans',Helvetica,Arial,sans-serif;color:#1b1b1b">
-<div style="max-width:480px;margin:0 auto;padding:32px 16px">
-<div style="background:#fff;border-radius:24px;padding:32px">
-<img src="https://q.selflux.com/icon-192.png" width="56" height="56" alt="Q" style="display:block;border-radius:14px">
-<h1 style="font-weight:300;font-size:30px;line-height:1.2;margin:24px 0 16px">${esc(e.from)} invited you to Q</h1>
-<p style="margin:0 0 16px">${esc(hi)}</p>
-${e.note ? `<p style="margin:0 0 16px;padding-left:14px;border-left:2px solid #ccc;font-style:italic;color:#444">${esc(e.note)}</p>` : ''}
-<p style="margin:0 0 24px">Q is your queue of things to read, watch, listen to and visit. Screenshot something, and Q files it for you.</p>
-<a href="${esc(e.link)}" style="display:block;text-align:center;background:#1b1b1b;color:#fff;text-decoration:none;font-size:18px;font-weight:500;border-radius:999px;padding:16px">Open your invite</a>
-<p style="margin:24px 0 8px;font-size:14px;color:#555">Or go to q.selflux.com and use this key:</p>
-<p style="margin:0 0 16px;text-align:center;font-family:'Cutive Mono',Menlo,monospace;font-size:26px;letter-spacing:4px">${showKey(e.key)}</p>
-<p style="margin:0;font-size:14px;color:#555">The key works once, until ${until}. Sign in with any email you like.</p>
-</div></div></body></html>`;
+  // Q's sign-in colours: dark teal ground, light grey text, cyan-mist secondary, solid light-grey button.
+  // Hex values, since email clients don't read CSS variables (see web/src/styles/index.css).
+  const html = `<!doctype html><html><head><meta name="color-scheme" content="dark light"><meta name="supported-color-schemes" content="dark light"><link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@300;400;500&family=Cutive+Mono&display=swap" rel="stylesheet"></head>
+<body style="margin:0;background:#0a4947;font-family:'Albert Sans',Helvetica,Arial,sans-serif;color:#e6e6e6">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0a4947"><tr><td align="center" style="padding:48px 24px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;text-align:center">
+<tr><td align="center"><img src="https://q.selflux.com/email-logo.png" width="64" height="77" alt="Q" style="display:block;margin:0 auto"></td></tr>
+<tr><td style="padding:28px 0 8px;font-weight:300;font-size:32px;line-height:1.2;color:#e6e6e6">${esc(e.from)} invited you to Q</td></tr>
+<tr><td style="padding:0 0 28px;font-size:17px;line-height:1.5;color:#aaccd0">${TAGLINE.replace(" and share ", " and share<br>")}</td></tr>
+${e.note ? `<tr><td style="padding:0 0 28px;font-size:17px;line-height:1.5;font-style:italic;color:#e6e6e6">\u201c${esc(e.note)}\u201d</td></tr>` : ''}
+<tr><td align="center" style="padding:0 0 32px"><a href="${esc(e.link)}" style="display:block;background:#e6e6e6;color:#0a4947;text-decoration:none;font-size:18px;font-weight:500;border-radius:999px;padding:18px 24px">Open your invite</a></td></tr>
+<tr><td style="padding:0 0 8px;font-size:14px;color:#aaccd0">Or go to q.selflux.com and use this key</td></tr>
+<tr><td style="padding:0 0 28px;font-family:'Cutive Mono',Menlo,monospace;font-size:28px;letter-spacing:5px;color:#e6e6e6">${showKey(e.key)}</td></tr>
+<tr><td style="font-size:14px;line-height:1.5;color:#aaccd0">It works once, until ${until}. Sign in with any email you like.</td></tr>
+</table></td></tr></table></body></html>`;
   return { subject, html, text };
 }
 

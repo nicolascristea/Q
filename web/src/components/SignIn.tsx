@@ -49,11 +49,11 @@ export function SignIn({ again = null }: { again?: string | null }) {
         )}
         <p className="text-lg text-[var(--fg-2)]">
           {again !== null ? <>You were signed out, so <QMark /> needs to check it's you. Your <QMark /> is just as you left it.</>
-            : key.state === 'ok' ? <>Sign in with any email to start your own <span className="whitespace-nowrap"><QMark />.</span> Your queue of things to read, watch, listen to and visit.</>
+            : key.state === 'ok' ? <>Sign in with any email to start your own <span className="whitespace-nowrap"><QMark />.</span> One place to save and share things you want to do.</>
             : key.state === 'used' ? <>Each key opens one <span className="whitespace-nowrap"><QMark />.</span> If you've already joined, just sign in. Otherwise ask for a new key.</>
             : key.state === 'ended' ? <>Invite keys last 30 days. If you've already joined, just sign in. Otherwise ask for a new key.</>
             : key.state === 'unknown' ? <>Check the key in your invite email and try again, or just sign in if you already have a <QMark />.</>
-            : invited ? <>You've been invited to a shared <QMark />. Sign in with the email address the invite went to.</> : 'Your queue of things to read, watch, listen to and visit.'}
+            : invited ? <>You've been invited to a shared <QMark />. Sign in with the email address the invite went to.</> : 'One place to save and share things you want to do.'}
         </p>
       </div>
 
