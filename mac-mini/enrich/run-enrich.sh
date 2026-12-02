@@ -12,8 +12,19 @@ LOG="$HERE/logs/$(date +%F).log"
 
 PROMPT="$(sed -e "s|__LIMIT__|$LIMIT|" -e "s|__LOOKUP__|$HERE/lookup.sh|g" "$HERE/enrich-prompt.md")"
 echo "=== lookup step $(date) (limit $LIMIT) ===" >> "$LOG"
-cd "$HERE"
+
+# Start Claude the same way run-catch.sh does (same folder, same Supabase connector tool, no terminal input),
+# so the same permissions apply.
+export CATCH_DIR="${CATCH_DIR:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/Catch}"
+cd "$CATCH_DIR"
+connector_up() { claude mcp list 2>/dev/null | grep -q 'claude.ai Supabase:.*Connected'; }
+for i in $(seq 1 10); do if connector_up; then break; fi; echo "waiting for Supabase connector ($i)" | tee -a "$LOG"; sleep 30; done
+
+OUT="$(mktemp)"
 claude -p "$PROMPT" \
   --permission-mode dontAsk \
-  --allowedTools "Bash($HERE/lookup.sh *),Bash($HERE/lookup.sh:*),Bash(~/catch/lookup.sh *),mcp__supabase__execute_sql,mcp__claude_ai_Supabase__execute_sql" \
-  2>&1 | tee -a "$LOG" | tail -40
+  --allowedTools "Bash($HERE/lookup.sh *),mcp__claude_ai_Supabase__execute_sql" \
+  < /dev/null > "$OUT" 2>&1 || true
+cat "$OUT" >> "$LOG"
+tail -40 "$OUT"
+rm -f "$OUT"
