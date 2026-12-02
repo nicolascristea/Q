@@ -61,8 +61,8 @@ has no `expires_at` and you found an end or start date, also set the `expires_at
    you just set.
 
 **book**: `book "<title>" "<creator>"`. Take the first doc whose title and author match. Store `pages`
-(number_of_pages_median), `isbn13` (first 13-digit ISBN starting 978 or 979), `isbn10` (first 10-character
-ISBN). Set the `openlibrary_work_id` column (the OL…W part of key) if empty. Set `year` only if the column is
+(number_of_pages_median), `isbn13` (prefer an English-language edition: the first 13-digit ISBN starting 9780 or 9781, else the first
+starting 978 or 979), `isbn10` (prefer one starting 0 or 1). Set the `openlibrary_work_id` column (the OL…W part of key) if empty. Set `year` only if the column is
 empty. Open Library's first_publish_year is sometimes wrong for old books, so never overwrite a stored year.
 
 **track, album, artist**: `itunes song|album|musicArtist "<title> <creator>"`. Take the first result whose
