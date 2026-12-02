@@ -4,7 +4,7 @@ import { TABS, type TabId } from './tabs';
 // instead of leaving it, and a reload comes back to the same screen.
 // The address is a hash (#/events, #/help, #/places?item=…, #/film?q=taco), so it works on any static host.
 
-export type Page = { kind: 'tab'; tab: TabId } | { kind: 'groups' } | { kind: 'profile' } | { kind: 'help' };
+export type Page = { kind: 'tab'; tab: TabId } | { kind: 'groups' } | { kind: 'profile' } | { kind: 'help' } | { kind: 'invites' };
 
 export type Loc = {
   page: Page;
@@ -15,13 +15,13 @@ export type Loc = {
 
 export type NavState = Loc & { depth: number; scrollY?: number };
 
-const PAGE_SLUGS: Record<string, Page> = { help: { kind: 'help' }, shared: { kind: 'groups' }, account: { kind: 'profile' } };
+const PAGE_SLUGS: Record<string, Page> = { help: { kind: 'help' }, shared: { kind: 'groups' }, account: { kind: 'profile' }, invites: { kind: 'invites' } };
 
 export const HOME: Page = { kind: 'tab', tab: 'places' };
 
 function slugOf(p: Page): string {
   if (p.kind === 'tab') return p.tab;
-  return p.kind === 'groups' ? 'shared' : p.kind === 'profile' ? 'account' : 'help';
+  return p.kind === 'groups' ? 'shared' : p.kind === 'profile' ? 'account' : p.kind === 'invites' ? 'invites' : 'help';
 }
 
 export function hashFor(l: Loc): string {
