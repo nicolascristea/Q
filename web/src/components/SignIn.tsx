@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { access, inviteKey, setInviteKey } from '../lib/api';
 import { Logo, QMark } from './Logo';
-import { GoButton, bigSolid, pillField, pillInput } from './ui';
+import { GoButton, bigGhost, bigSolid, pillField, pillInput } from './ui';
 
 const REQUEST_ACCESS_EMAIL = 'nick@selflux.com';
 
@@ -125,7 +125,10 @@ const looksLikeEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim()
 // For people without a Q: Request access is the main way in, and a key (from an invite) is the side door.
 // Request access lands on the admin's Invite friends page; if Q can't take it, it falls back to an email.
 // With an email already known it sends in one tap; otherwise it asks for one first.
-function JoinOptions({ email, fallback, onKey }: { email: string; fallback: string; onKey: (k: string) => void }) {
+// primary: there's no other main action on the screen (signed in, no Q). On the sign-in page, sign-in is the main
+// action, so these take the outline style: one solid button per screen.
+function JoinOptions({ email, fallback, onKey, primary = false }: { email: string; fallback: string; onKey: (k: string) => void; primary?: boolean }) {
+  const btn = primary ? bigSolid : `${bigGhost} disabled:opacity-60`;
   const [mode, setMode] = useState<'start' | 'email' | 'key'>('start');
   const [addr, setAddr] = useState(email);
   const [k, setK] = useState('');
@@ -143,7 +146,7 @@ function JoinOptions({ email, fallback, onKey }: { email: string; fallback: stri
     <form className="flex flex-col gap-sm" onSubmit={(e) => { e.preventDefault(); if (k.trim()) onKey(k.trim()); }}>
       <input aria-label="Invite key" autoFocus autoCapitalize="characters" autoComplete="off" spellCheck={false} value={k} onChange={(e) => setK(e.target.value)}
         placeholder="Invite key, like QK7X-M2PQ" className={`h-16 rounded-full bg-[var(--panel)] px-lg text-lg outline-none placeholder:text-[var(--fg-2)] ${k ? 'font-mono tracking-[0.15em]' : ''}`} />
-      <button className={bigSolid}>Use key</button>
+      <button className={btn}>Use key</button>
       <button type="button" onClick={() => setMode('start')} className={textLink}>I don't have a key</button>
     </form>
   );
@@ -151,13 +154,13 @@ function JoinOptions({ email, fallback, onKey }: { email: string; fallback: stri
     <form className="flex flex-col gap-sm" onSubmit={(e) => { e.preventDefault(); if (looksLikeEmail(addr)) request(addr.trim()); }}>
       <input aria-label="Your email" type="email" required autoFocus autoComplete="email" value={addr} onChange={(e) => setAddr(e.target.value)}
         placeholder="Your email" className="h-16 rounded-full bg-[var(--panel)] px-lg text-lg outline-none placeholder:text-[var(--fg-2)]" />
-      <button disabled={state === 'sending'} className={bigSolid}>{state === 'sending' ? 'Sending…' : 'Request access'}</button>
+      <button disabled={state === 'sending'} className={btn}>{state === 'sending' ? 'Sending…' : 'Request access'}</button>
       {error}
     </form>
   );
   return (
     <div className="flex flex-col gap-sm">
-      <button type="button" disabled={state === 'sending'} className={bigSolid}
+      <button type="button" disabled={state === 'sending'} className={btn}
         onClick={() => (looksLikeEmail(addr) ? request(addr.trim()) : setMode('email'))}>
         {state === 'sending' ? 'Sending…' : 'Request access'}
       </button>
@@ -184,7 +187,7 @@ export function NoAccess({ email, onKey }: { email: string; onKey: () => void })
         </p>
       </div>
       <div className="flex flex-col gap-sm">
-        <JoinOptions email={email} fallback={`mailto:${REQUEST_ACCESS_EMAIL}?subject=${encodeURIComponent('Q access request')}`} onKey={key.use} />
+        <JoinOptions email={email} fallback={`mailto:${REQUEST_ACCESS_EMAIL}?subject=${encodeURIComponent('Q access request')}`} onKey={key.use} primary />
         <button type="button" onClick={() => { setInviteKey(null); supabase.auth.signOut(); }} className="self-center pt-md text-sm text-[var(--fg-2)] underline underline-offset-4">Use a different email</button>
       </div>
     </main>
