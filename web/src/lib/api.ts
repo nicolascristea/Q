@@ -18,16 +18,31 @@ export type PileResponse = { items: Item[]; counts: Record<TabId, number>; trips
 
 const BASE = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/q-api`;
 
+// An invite key from a link or typed on the sign-in page. Sent with every call until the first sign-in uses it.
+const KEY_STORE = 'q:invite-key';
+export function inviteKey(): string | null {
+  try { return localStorage.getItem(KEY_STORE); } catch { return null; }
+}
+export function setInviteKey(key: string | null) {
+  try { if (key) localStorage.setItem(KEY_STORE, key); else localStorage.removeItem(KEY_STORE); } catch { /* private window */ }
+}
+// The email's link is /invite/?key=…. Keep it now: App tidies the address (and drops ?key) as it starts.
+const keyInLink = new URLSearchParams(window.location.search).get('key');
+if (keyInLink) setInviteKey(keyInLink);
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
+  const key = inviteKey();
   const res = await fetch(`${BASE}${path}`, {
     ...init,
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${token ?? ''}`, ...(init?.headers ?? {}) },
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token ?? ''}`, ...(key ? { 'x-q-invite-key': key } : {}), ...(init?.headers ?? {}) },
   });
   const body = await res.json().catch(() => ({}));
   // A session that died in the background (expired, or signed out elsewhere): App swaps in "Sign in again".
   if (res.status === 401 && token) window.dispatchEvent(new Event('q:signed-out'));
+  // Signed in, but no Q: no invite for this email and no good key. App shows the way in.
+  if (res.status === 403 && body.error === 'Q is invite-only') window.dispatchEvent(new Event('q:no-access'));
   if (!res.ok) throw new Error(body.error ?? `Q API ${res.status}`);
   return body as T;
 }
@@ -63,7 +78,7 @@ export const groups = {
 };
 
 export type Home = { id: string; label: string; lat: number; lng: number };
-export type Me = { member: { display_name: string | null; first_name: string | null; last_name: string | null; onboarded_at: string | null; local_miles: number; road_trip_miles: number; share_group_id: string | null; tab_order?: string[] | null }; homes: Home[]; groups: { id: string; name: string; role: string }[] };
+export type Me = { member: { display_name: string | null; first_name: string | null; last_name: string | null; onboarded_at: string | null; local_miles: number; road_trip_miles: number; share_group_id: string | null; tab_order?: string[] | null }; homes: Home[]; groups: { id: string; name: string; role: string }[]; admin?: boolean };
 export const account = {
   me: () => call<Me>('/me'),
   addHome: (label: string, address: string, at?: { lat: number; lng: number; matched: string } | null) =>
@@ -80,6 +95,34 @@ export const account = {
   notices: () => call<{ notices: Notice[] }>('/me/notices'),
   seenNotice: (id: string) => call(`/me/notices/${id}/seen`, { method: 'POST', body: '{}' }),
 };
+export type Invite = {
+  id: string; key: string; link: string; email: string; name: string | null; note: string | null; created_at: string; expires_at: string;
+  sent_at: string | null; used_at: string | null; group_name?: string | null; used_by_name?: string | null;
+};
+export type AccessRequest = { id: string; email: string; created_at: string };
+export const admin = {
+  invites: () => call<{ invites: Invite[]; requests: AccessRequest[]; groups: { id: string; name: string }[]; email_ready: boolean }>('/admin/invites'),
+  invite: (p: { email: string; name?: string; note?: string; group_id?: string | null }) =>
+    call<{ invite: Invite; sent: boolean }>('/admin/invites', { method: 'POST', body: JSON.stringify(p) }),
+  resend: (id: string) => call<{ invite: Invite; sent: boolean }>(`/admin/invites/${id}/resend`, { method: 'POST', body: '{}' }),
+  cancel: (id: string) => call(`/admin/invites/${id}/cancel`, { method: 'POST', body: '{}' }),
+  dismiss: (id: string) => call(`/admin/requests/${id}/dismiss`, { method: 'POST', body: '{}' }),
+};
+
+// Before sign-in: no session needed.
+export const access = {
+  checkKey: async (key: string): Promise<{ status: 'ok' | 'used' | 'ended' | 'unknown'; from?: string | null }> => {
+    const res = await fetch(`${BASE}/invite-key?key=${encodeURIComponent(key)}`);
+    if (!res.ok) throw new Error(`Q API ${res.status}`);
+    return res.json();
+  },
+  request: async (email: string) => {
+    const res = await fetch(`${BASE}/access-request`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error ?? `Q API ${res.status}`);
+  },
+};
+
 export type Notice = { id: string; kind: 'removed' | 'deleted'; group_name: string; actor_name: string | null; things: number; created_at: string };
 
 export type Capture = {

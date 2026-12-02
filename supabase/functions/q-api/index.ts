@@ -11,6 +11,7 @@
 import postgres from 'npm:postgres@3.4.5';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import { clusterTrips, DEFAULT_RANGES, type Home, placeEntity, type Ranges, TABS } from './tabs.ts';
+import { adminIds, INVITE_DAYS, inviteEmail, inviteLink, newKey, normalizeKey, sendInvite, showKey } from './invites.ts';
 import { BACKLOG_LIMIT, backlogLeft, ingest, remainingToday, senderEmail, senderLooksForged, uploadsFromEmail, uploadsFromForm } from './inputs.ts';
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3 });
@@ -21,6 +22,8 @@ const OWNER_EMAIL = (Deno.env.get('Q_OWNER_EMAIL') ?? '').toLowerCase();
 const ORIGINS = (Deno.env.get('Q_ALLOWED_ORIGINS') ?? 'https://q.selflux.com,http://localhost:5173').split(',').map((s) => s.trim());
 // Vercel preview deployments. CORS is not the security boundary here (every call needs a bearer token).
 const PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.vercel\.app$/;
+// Invite keys work with any email (friends often sign in with another address). false: only the invited one.
+const KEY_ANY_EMAIL = true;
 const STATUSES = ['to_do', 'done', 'dismissed'];
 // Keep in sync with catch.entities_kind_check and web/src/lib/kinds.ts.
 const KINDS = ['film', 'tv', 'game', 'track', 'album', 'artist', 'podcast', 'book', 'place', 'deal', 'website', 'app', 'tool', 'video', 'article', 'recipe', 'tip', 'design', 'product', 'event', 'style', 'other'];
@@ -35,7 +38,7 @@ function cors(req: Request): Record<string, string> {
   const origin = req.headers.get('origin') ?? '';
   return {
     'access-control-allow-origin': ORIGINS.includes(origin) || PREVIEW_ORIGIN.test(origin) ? origin : ORIGINS[0],
-    'access-control-allow-headers': 'authorization, content-type, apikey, x-client-info',
+    'access-control-allow-headers': 'authorization, content-type, apikey, x-client-info, x-q-invite-key',
     'access-control-allow-methods': 'GET, POST, OPTIONS',
     vary: 'origin',
   };
@@ -67,10 +70,16 @@ async function authenticate(req: Request): Promise<Caller> {
 
   const [member] = await sql`select user_id from catch.members where user_id = ${user.id}`;
   if (!member) {
-    // First sign-in: the owner, or someone with a pending group invite. Everyone else is turned away.
+    // First sign-in: the owner, someone with a pending group invite, or someone with an unused invite key.
+    // Everyone else is turned away. The web app sends the key it was given in x-q-invite-key.
     const invites = await sql`select id, group_id from catch.group_invites where lower(email) = ${email} and accepted_at is null`;
     const isOwner = OWNER_EMAIL !== '' && email === OWNER_EMAIL;
-    if (!isOwner && invites.length === 0) throw new HttpError(403, 'Q is invite-only');
+    const key = normalizeKey(req.headers.get('x-q-invite-key') ?? '');
+    const [access] = key ? await sql`
+      select id, group_id from catch.access_invites
+      where key = ${key} and used_at is null and revoked_at is null and expires_at > now()
+        and (${KEY_ANY_EMAIL} or lower(email) = ${email})` : [];
+    if (!isOwner && invites.length === 0 && !access) throw new HttpError(403, 'Q is invite-only');
     await sql.begin(async (tx) => {
       await tx`insert into catch.members (user_id, display_name, is_default_owner)
                values (${user.id}, ${user.user_metadata?.name ?? email.split('@')[0]}, ${isOwner})`;
@@ -78,6 +87,16 @@ async function authenticate(req: Request): Promise<Caller> {
         await tx`insert into catch.group_members (group_id, user_id) values (${inv.group_id}, ${user.id}) on conflict do nothing`;
         await tx`update catch.group_invites set accepted_at = now() where id = ${inv.id}`;
       }
+      if (access) {
+        // Claimed once: a second sign-in racing for the same key finds it used and is turned away.
+        const [claimed] = await tx`update catch.access_invites set used_by = ${user.id}, used_at = now()
+                                   where id = ${access.id} and used_at is null returning id`;
+        if (!claimed && !isOwner && invites.length === 0) throw new HttpError(403, 'Q is invite-only');
+        if (claimed && access.group_id) {
+          await tx`insert into catch.group_members (group_id, user_id) values (${access.group_id}, ${user.id}) on conflict do nothing`;
+        }
+      }
+      await tx`update catch.access_requests set handled_at = coalesce(handled_at, now()) where lower(email) = ${email}`;
     });
   }
   return { userId: user.id, email, canWrite: true };
@@ -353,7 +372,7 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
     const [m] = await sql`select user_id, display_name, first_name, last_name, onboarded_at, local_miles, road_trip_miles, share_group_id, tab_order from catch.members where user_id = ${caller.userId}`;
     const { homes } = await homesAndRanges(caller.userId);
     const groups = await sql`select g.id, g.name, gm.role from catch.groups g join catch.group_members gm on gm.group_id = g.id where gm.user_id = ${caller.userId}`;
-    return { member: m, homes, groups, tabs: TABS };
+    return { member: m, homes, groups, tabs: TABS, admin: caller.email !== null && adminIds().has(caller.userId) };
   }
 
   // POST /me/profile {first_name, last_name?, location?}  — the first-run step, and later edits.
@@ -721,6 +740,14 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
     return { ok: true };
   }
 
+  // Invite friends (admins only). GET /admin/invites  POST /admin/invites {email, name?, note?, group_id?}
+  // POST /admin/invites/:id/resend   POST /admin/invites/:id/cancel   POST /admin/requests/:id/dismiss
+  if (path[0] === 'admin') {
+    sessionOnly();
+    if (!adminIds().has(caller.userId)) throw new HttpError(404, 'no such route');
+    return await adminRoute(req, caller, path, body);
+  }
+
   // POST /homes {label, address, lat?, lng?, matched?}  — the app sends coordinates; otherwise we try geocoding here
   if (req.method === 'POST' && path[0] === 'homes' && !path[1]) {
     write();
@@ -744,6 +771,106 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
   }
 
   throw new HttpError(404, 'no such route');
+}
+
+// The Invite friends page. Admins are listed in Q_ADMIN_USER_IDS.
+// deno-lint-ignore no-explicit-any
+async function adminRoute(req: Request, caller: Caller, path: string[], body: any): Promise<unknown> {
+  const origin = ORIGINS[0];
+  const [me] = await sql`select coalesce(first_name, display_name) as name from catch.members where user_id = ${caller.userId}`;
+  const from = me?.name || 'A friend';
+  // deno-lint-ignore no-explicit-any
+  const mail = async (inv: any) =>
+    await sendInvite(inv.email, caller.email, inviteEmail({ from, to: inv.email, name: inv.name, note: inv.note, key: inv.key, link: inviteLink(origin, inv.key), expires: new Date(inv.expires_at) }));
+  const shape = (i: Record<string, unknown>) => ({ ...i, key: showKey(String(i.key)), link: inviteLink(origin, String(i.key)) });
+
+  if (req.method === 'GET' && path[1] === 'invites') {
+    const invites = await sql`
+      select i.id, i.key, i.email, i.name, i.note, i.created_at, i.expires_at, i.sent_at, i.used_at, i.revoked_at,
+             g.name as group_name, coalesce(m.first_name, m.display_name) as used_by_name
+      from catch.access_invites i
+      left join catch.groups g on g.id = i.group_id
+      left join catch.members m on m.user_id = i.used_by
+      where i.invited_by = ${caller.userId} and i.revoked_at is null
+      order by i.created_at desc limit 200`;
+    const requests = await sql`select id, email, created_at from catch.access_requests where handled_at is null order by created_at desc limit 100`;
+    const groups = await sql`select g.id, g.name from catch.groups g join catch.group_members gm on gm.group_id = g.id
+                             where gm.user_id = ${caller.userId} and gm.role = 'owner' order by g.created_at`;
+    return { invites: invites.map(shape), requests, groups, email_ready: !!(Deno.env.get('Q_POSTMARK_TOKEN') && Deno.env.get('Q_INVITE_FROM')) };
+  }
+  if (req.method !== 'POST') throw new HttpError(404, 'no such route');
+
+  if (path[1] === 'invites' && !path[2]) {
+    const email = String(body.email ?? '').trim().toLowerCase();
+    if (!EMAIL.test(email)) throw new HttpError(400, 'that doesn\'t look like an email address');
+    const name = String(body.name ?? '').trim().slice(0, 60) || null;
+    const note = String(body.note ?? '').trim().slice(0, 280) || null;
+    const groupId = UUID.test(String(body.group_id ?? '')) ? String(body.group_id) : null;
+    if (groupId) {
+      const [own] = await sql`select 1 from catch.group_members where group_id = ${groupId} and user_id = ${caller.userId} and role = 'owner'`;
+      if (!own) throw new HttpError(400, 'you can only add people to shared Qs you own');
+    }
+    const [existing] = await sql`select 1 from catch.members m join auth.users u on u.id = m.user_id where lower(u.email) = ${email}`;
+    if (existing) throw new HttpError(409, `${email} already has a Q`);
+    const [inv] = await sql`
+      insert into catch.access_invites (key, email, name, note, group_id, invited_by, expires_at)
+      values (${newKey()}, ${email}, ${name}, ${note}, ${groupId}, ${caller.userId}, now() + make_interval(days => ${INVITE_DAYS}))
+      returning id, key, email, name, note, expires_at`;
+    await sql`update catch.access_requests set handled_at = now() where lower(email) = ${email} and handled_at is null`;
+    const sent = await mail(inv);
+    if (sent) await sql`update catch.access_invites set sent_at = now() where id = ${inv.id}`;
+    return { invite: shape(inv), sent };
+  }
+
+  if (path[1] === 'invites' && UUID.test(path[2] ?? '')) {
+    const [inv] = await sql`select id, key, email, name, note, used_at from catch.access_invites
+                            where id = ${path[2]} and invited_by = ${caller.userId} and revoked_at is null`;
+    if (!inv) throw new HttpError(404, 'invite not found');
+    if (path[3] === 'cancel') {
+      await sql`update catch.access_invites set revoked_at = now() where id = ${inv.id}`;
+      return { ok: true };
+    }
+    if (path[3] === 'resend') {
+      if (inv.used_at) throw new HttpError(400, 'that invite has been used');
+      // Resending gives the key another 30 days.
+      const [fresh] = await sql`update catch.access_invites set expires_at = now() + make_interval(days => ${INVITE_DAYS})
+                                where id = ${inv.id} returning id, key, email, name, note, expires_at`;
+      const sent = await mail(fresh);
+      if (sent) await sql`update catch.access_invites set sent_at = now() where id = ${inv.id}`;
+      return { invite: shape(fresh), sent };
+    }
+  }
+
+  if (path[1] === 'requests' && UUID.test(path[2] ?? '') && path[3] === 'dismiss') {
+    await sql`update catch.access_requests set handled_at = now() where id = ${path[2]}`;
+    return { ok: true };
+  }
+  throw new HttpError(404, 'no such route');
+}
+
+// Before sign-in. GET /invite-key?key=  says whether a key is good and who sent it, for the invite page.
+// POST /access-request {email}  is Request access on the sign-in page.
+async function publicRoute(req: Request, path: string[], url: URL): Promise<unknown | null> {
+  if (req.method === 'GET' && path[0] === 'invite-key') {
+    const key = normalizeKey(url.searchParams.get('key') ?? '');
+    if (!key) return { status: 'unknown' };
+    const [i] = await sql`
+      select i.used_at, i.revoked_at, i.expires_at < now() as ended, coalesce(m.first_name, m.display_name) as from_name
+      from catch.access_invites i left join catch.members m on m.user_id = i.invited_by where i.key = ${key}`;
+    if (!i || i.revoked_at) return { status: 'unknown' };
+    return { status: i.used_at ? 'used' : i.ended ? 'ended' : 'ok', from: i.from_name ?? null };
+  }
+  if (req.method === 'POST' && path[0] === 'access-request') {
+    const body = await req.json().catch(() => ({}));
+    const email = String(body.email ?? '').trim().toLowerCase().slice(0, 200);
+    if (!EMAIL.test(email)) throw new HttpError(400, 'that doesn\'t look like an email address');
+    // A cap on waiting requests keeps a flood from filling the table; one row per address.
+    const [{ n }] = await sql`select count(*)::int as n from catch.access_requests where handled_at is null`;
+    if (n >= 200) throw new HttpError(429, 'Too many requests right now. Try again later.');
+    await sql`insert into catch.access_requests (email) values (${email}) on conflict (email) do nothing`;
+    return { ok: true };
+  }
+  return null;
 }
 
 // POST /inbound/postmark  — Postmark's inbound webhook, protected by basic auth with Q_INBOUND_SECRET.
@@ -782,6 +909,8 @@ Deno.serve(async (req) => {
   const path = url.pathname.split('/').filter(Boolean).slice(1);
   try {
     if (req.method === 'POST' && path[0] === 'inbound' && path[1] === 'postmark') return await inboundEmail(req);
+    const open = await publicRoute(req, path, url);
+    if (open !== null) return json(req, open);
     const caller = await authenticate(req);
     const response = json(req, await route(req, caller, path, url));
     // deno-lint-ignore no-explicit-any

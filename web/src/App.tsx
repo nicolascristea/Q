@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
-import { api, account, inputs, groups as groupsApi, type Home, type Me, type Item, type PileResponse } from './lib/api';
+import { api, account, inputs, setInviteKey, groups as groupsApi, type Home, type Me, type Item, type PileResponse } from './lib/api';
 import { facetLabel, facets, TOPIC_TABS, UNTYPED, inSources, SORTS, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
 import { FilterMenu } from './components/FilterMenu';
 import { ShowingLine } from './components/ShowingLine';
@@ -16,7 +16,8 @@ import { Avatar, HelpButton, GroupsButton, initials } from './components/TopBarI
 import { countOf, orderTabs, sentence, TABS, type TabId } from './lib/tabs';
 import { createPortal } from 'react-dom';
 import { TabOrder, pencil } from './components/TabOrder';
-import { SignIn } from './components/SignIn';
+import { NoAccess, SignIn } from './components/SignIn';
+import { Invites } from './components/Invites';
 import { ItemCard } from './components/ItemCard';
 import { ItemDetail } from './components/ItemDetail';
 import { PendingCards, usePending } from './components/Pending';
@@ -66,6 +67,8 @@ export default function App() {
   const [toastNode, toast] = useToast();
   // Set when the session died in the background: the email it belonged to, for "Sign in again".
   const [again, setAgain] = useState<string | null>(null);
+  // Signed in, but this email has no Q yet: no shared-Q invite and no good key.
+  const [noAccess, setNoAccess] = useState(false);
   // When the list on screen is a kept copy from before the signal went.
   const [keptAt, setKeptAt] = useState<number | null>(null);
   const [data, setData] = useState<PileResponse | null>(null);
@@ -183,7 +186,9 @@ export default function App() {
       supabase.auth.signOut({ scope: 'local' });
     });
     window.addEventListener('q:signed-out', signedOut);
-    return () => { data.subscription.unsubscribe(); window.removeEventListener('q:signed-out', signedOut); };
+    const refused = () => setNoAccess(true);
+    window.addEventListener('q:no-access', refused);
+    return () => { data.subscription.unsubscribe(); window.removeEventListener('q:signed-out', signedOut); window.removeEventListener('q:no-access', refused); };
   }, []);
 
   // The tabs get the category row, filters and the Add/Search bar; Help, Shared Qs and Account have a × instead.
@@ -237,7 +242,8 @@ export default function App() {
   useEffect(() => { if (session) groupsApi.list().then((r) => setGroups(r.groups)).catch(() => setGroups([])); }, [session, view.kind]);
 
   const loadMe = useCallback(() => {
-    if (session) account.me().then((m) => { setMe(m); setHomes(m.homes); if (m.member?.tab_order?.length) setTabOrder(m.member.tab_order); }).catch(() => setHomes([]));
+    // The first call that works means the invite key (if any) has done its job.
+    if (session) account.me().then((m) => { setMe(m); setInviteKey(null); setNoAccess(false); setHomes(m.homes); if (m.member?.tab_order?.length) setTabOrder(m.member.tab_order); }).catch(() => setHomes([]));
   }, [session]);
   useEffect(() => { loadMe(); }, [loadMe, view.kind]);
 
@@ -248,11 +254,12 @@ export default function App() {
   useEffect(() => { setPickedTypes([]); setPickedCountries([]); }, [viewKey]);
 
   // Sign-in, the welcome and the top-nav pages (Help, Shared Qs, Account) are slate; each tab has its own colour.
-  const page = !session || me?.member.onboarded_at === null || !tabId ? 'account' : searchQ ? 'default' : tabId;
+  const page = !session || noAccess || me?.member.onboarded_at === null || !tabId ? 'account' : searchQ ? 'default' : tabId;
   useEffect(() => { document.body.dataset.page = page; }, [page]);
 
   if (session === undefined) return <main className="flex min-h-screen items-center justify-center"><LogoSpinner size={64} /></main>;
   if (!session) return <SignIn again={again} />;
+  if (noAccess) return <NoAccess email={session.user.email ?? ''} onKey={() => { setNoAccess(false); loadMe(); load(); }} />;
   // First run. (An older API that doesn't send onboarded_at never triggers it.)
   if (me && me.member.onboarded_at === null) {
     return <Onboarding initial={{ first: me.member.first_name ?? '', last: me.member.last_name ?? '' }} onDone={loadMe} />;
@@ -378,7 +385,7 @@ export default function App() {
       {!listing ? (
         // Help, Shared Qs and Account take the whole screen; the × stays in reach as you scroll and goes back to where you were.
         <header className="sticky top-0 z-20 -mx-md -mt-lg flex items-center justify-end bg-[var(--ground)] px-md pt-lg pb-sm tablet:-mx-lg tablet:px-lg desktop:-mx-xl desktop:px-xl">
-          <button onClick={closePage} aria-label={`Close ${view.kind === 'help' ? 'help' : view.kind === 'groups' ? 'shared Qs' : 'account'}`}
+          <button onClick={closePage} aria-label={`Close ${view.kind === 'help' ? 'help' : view.kind === 'groups' ? 'shared Qs' : view.kind === 'invites' ? 'invites' : 'account'}`}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--panel)]">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
           </button>
@@ -487,8 +494,10 @@ export default function App() {
         {loading && <CardSkeletons />}
         {view.kind === 'groups' && <Groups />}
         {view.kind === 'profile' && <Profile name={{ first: me?.member.first_name ?? '', last: me?.member.last_name ?? '' }} email={email}
-          onSaved={loadMe} onSignOut={() => supabase.auth.signOut()} onOpen={openItem} version={version} />}
+          onSaved={loadMe} onSignOut={() => supabase.auth.signOut()} onOpen={openItem} version={version}
+          onInvites={me?.admin ? () => goPage({ kind: 'invites' }) : undefined} />}
         {view.kind === 'help' && <Help />}
+        {view.kind === 'invites' && <Invites />}
         {view.kind === 'tab' && data && !loading && (
           items.length === 0 && pending.captures.length === 0
             ? (data.items.some((i) => i.status === 'to_do')

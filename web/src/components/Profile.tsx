@@ -10,9 +10,9 @@ import { YourData } from './YourData';
 
 
 // Account: Profile (name, homes, sign out), Preferences (services) and Activity (done and skipped). Sharing lives on Shared Qs.
-export function Profile({ name, email, onSaved, onSignOut, onOpen, version = 0 }: {
+export function Profile({ name, email, onSaved, onSignOut, onOpen, version = 0, onInvites }: {
   name: { first: string; last: string }; email: string; onSaved: () => void; onSignOut: () => void;
-  onOpen: (id: string) => void; version?: number;
+  onOpen: (id: string) => void; version?: number; onInvites?: () => void;
 }) {
   const [first, setFirst] = useState(name.first);
   const [last, setLast] = useState(name.last);
@@ -40,7 +40,7 @@ export function Profile({ name, email, onSaved, onSignOut, onOpen, version = 0 }
           ))}
         </div>
         {tab === 'activity' && <Activity onOpen={onOpen} version={version} />}
-        {tab === 'profile' && <ProfileTab first={first} last={last} setFirst={setFirst} setLast={setLast} changed={changed} save={save} msg={msg} email={email} onSignOut={onSignOut} />}
+        {tab === 'profile' && <ProfileTab first={first} last={last} setFirst={setFirst} setLast={setLast} changed={changed} save={save} msg={msg} email={email} onSignOut={onSignOut} onInvites={onInvites} />}
         {tab === 'preferences' && <Services />}
       </section>
     </>
@@ -121,9 +121,9 @@ function Activity({ onOpen, version }: { onOpen: (id: string) => void; version: 
   );
 }
 
-function ProfileTab({ first, last, setFirst, setLast, changed, save, msg, email, onSignOut }: {
+function ProfileTab({ first, last, setFirst, setLast, changed, save, msg, email, onSignOut, onInvites }: {
   first: string; last: string; setFirst: (v: string) => void; setLast: (v: string) => void; changed: boolean;
-  save: (e: React.FormEvent) => void; msg: string; email: string; onSignOut: () => void;
+  save: (e: React.FormEvent) => void; msg: string; email: string; onSignOut: () => void; onInvites?: () => void;
 }) {
   const [me, setMe] = useState<Me | null>(null);
   const [adding, setAdding] = useState(false);
@@ -192,6 +192,14 @@ function ProfileTab({ first, last, setFirst, setLast, changed, save, msg, email,
         </ul>
         <p className="px-lg pt-xs text-sm leading-relaxed text-[var(--fg-2)]">{note || `Places within ${me?.member.local_miles ?? 100} miles of a home show in Places.`}</p>
       </div>
+
+      {onInvites && (
+        <div className="flex flex-col gap-sm">
+          <h3 className={heading}>Admin</h3>
+          <button onClick={onInvites} className={`${group} ${row} w-full flex-row text-left`}><span>Invite friends</span>{chevron}</button>
+          <p className="px-lg pt-xs text-sm leading-relaxed text-[var(--fg-2)]">Send friends a key to start their own Q. Only you see this.</p>
+        </div>
+      )}
 
       <YourData />
 
