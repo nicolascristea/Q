@@ -601,13 +601,19 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
     return { ok: true, saved: rows.length > 0 };
   }
 
-  // POST /items/:id/kind {kind}  — correct a wrong category. The category belongs to the shared item, so everyone who has it sees the change.
+  // POST /items/:id/kind {kind, subtype?}  — correct a wrong category, and optionally its type (what kind of place).
+  // subtype left out keeps the type; null clears it. The category belongs to the shared item, so everyone who has it sees the change.
   if (req.method === 'POST' && path[0] === 'items' && path[2] === 'kind') {
     write();
     if (!KINDS.includes(body.kind)) throw new HttpError(400, `kind must be one of ${KINDS.join(', ')}`);
+    const hasType = 'subtype' in body;
+    if (hasType && body.subtype !== null && (typeof body.subtype !== 'string' || !/^[a-z][a-z_]{0,39}$/.test(body.subtype))) {
+      throw new HttpError(400, 'subtype must be a short snake_case word or null');
+    }
     await assertVisible(caller.userId, path[1]);
-    await sql`update catch.entities set kind = ${body.kind}, updated_at = now() where id = ${path[1]}`;
-    return { ok: true, kind: body.kind };
+    if (hasType) await sql`update catch.entities set kind = ${body.kind}, subtype = ${body.subtype}, updated_at = now() where id = ${path[1]}`;
+    else await sql`update catch.entities set kind = ${body.kind}, updated_at = now() where id = ${path[1]}`;
+    return { ok: true, kind: body.kind, ...(hasType ? { subtype: body.subtype } : {}) };
   }
 
   // POST /items/:id/tags {tags: string[]}

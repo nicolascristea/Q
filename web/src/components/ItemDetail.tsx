@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, groups as groupsApi, type Group, type Item, type Sighting } from '../lib/api';
 import { OnImage, Status } from './ItemCard';
 import { CropImage } from './CropImage';
-import { KINDS } from '../lib/kinds';
+import { KINDS, typesOf } from '../lib/kinds';
+import { facetLabel } from '../lib/queue';
 import { Pattern } from './Pattern';
 import { Message, Skeleton, ghost, solid, tick } from './ui';
 import { Popover } from './Popover';
@@ -24,6 +25,8 @@ export function ItemDetail({ id, onClose, onChanged, onUndoable }: {
   // Delete on something others have asks first, in a sheet.
   const [askDelete, setAskDelete] = useState(false);
   const [groups, setGroups] = useState<Group[]>([]);
+  // Just moved to a category whose types don't include the old one: the type menu opens by itself.
+  const [askType, setAskType] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => { dialog.current?.showModal(); }, []);
@@ -59,6 +62,16 @@ export function ItemDetail({ id, onClose, onChanged, onUndoable }: {
     } });
   }
   const item = data?.item;
+  // The types to pick from for this category, plus the one it has if the daily run used another word.
+  const types = item ? [...new Set([...typesOf(item.kind), ...(item.subtype ? [item.subtype] : [])])] : [];
+  const kindWord = (KINDS.find((k) => k.id === item?.kind)?.label ?? 'thing').toLowerCase();
+  // A new category keeps the type when it still fits (a drama film that's really a TV show); otherwise the type is cleared and the menu opens.
+  function changeKind(kind: string) {
+    if (!item) return;
+    const keep = !!item.subtype && typesOf(kind).includes(item.subtype);
+    setAskType(!keep && typesOf(kind).length > 0);
+    act(() => api.setKind(item.id, kind, keep ? item.subtype : null));
+  }
   const sightings = data?.sightings ?? [];
   const hero = item?.image_url ?? sightings.find((s) => s.image_url)?.image_url ?? null;
   // Every way out of Q in one place: the thing's own links, then where to watch, listen or read it.
@@ -205,24 +218,47 @@ export function ItemDetail({ id, onClose, onChanged, onUndoable }: {
               </Section>
             )}
 
-            <Section title="Type">
-              {/* The same full-width pill and hanging menu as the list filters. */}
-              <div className="seg">
-                <Popover label="Type" trigger={(open, toggle) => (
-                  <button onClick={toggle} aria-expanded={open} aria-haspopup="true" className="flex h-12 items-center gap-xs px-lg font-medium">
-                    {KINDS.find((k) => k.id === item.kind)?.label ?? item.kind}
-                    <span className="font-normal text-[var(--fg-2)]">· {KINDS.find((k) => k.id === item.kind)?.tab}</span>
-                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5l3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-                  </button>
-                )}>
-                  {(close) => KINDS.map((k) => (
-                    <button key={k.id} onClick={() => { close(); if (k.id !== item.kind) act(() => api.setKind(item.id, k.id)); }} aria-pressed={k.id === item.kind}
-                      className="flex h-11 shrink-0 items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]">
-                      <span>{k.label} <span className="text-sm text-[var(--fg-2)]">{k.tab}</span></span>
-                      {k.id === item.kind && tick}
+            <Section title="Category">
+              {/* The same full-width pills and hanging menus as the list filters: the category, then what kind of it. */}
+              <div className="flex flex-col gap-sm">
+                <div className="seg">
+                  <Popover label="Category" trigger={(open, toggle) => (
+                    <button onClick={toggle} aria-expanded={open} aria-haspopup="true" className="flex h-12 items-center gap-xs px-lg font-medium">
+                      {KINDS.find((k) => k.id === item.kind)?.label ?? item.kind}
+                      <span className="font-normal text-[var(--fg-2)]">· {KINDS.find((k) => k.id === item.kind)?.tab}</span>
+                      {chevron}
                     </button>
-                  ))}
-                </Popover>
+                  )}>
+                    {(close) => KINDS.map((k) => (
+                      <button key={k.id} onClick={() => { close(); if (k.id !== item.kind) changeKind(k.id); }} aria-pressed={k.id === item.kind}
+                        className="flex h-11 shrink-0 items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]">
+                        <span>{k.label} <span className="text-sm text-[var(--fg-2)]">{k.tab}</span></span>
+                        {k.id === item.kind && tick}
+                      </button>
+                    ))}
+                  </Popover>
+                </div>
+                {types.length > 0 && (
+                  <div className="seg" key={item.kind}>
+                    <Popover label={`What kind of ${kindWord}`} openOnMount={askType} trigger={(open, toggle) => (
+                      <button onClick={toggle} aria-expanded={open} aria-haspopup="true" className="flex h-12 items-center gap-xs px-lg font-medium">
+                        {item.subtype
+                          ? <>{facetLabel(item.subtype)}<span className="font-normal text-[var(--fg-2)]">· kind of {kindWord}</span></>
+                          : <span className="font-normal text-[var(--fg-2)]">What kind of {kindWord}?</span>}
+                        {chevron}
+                      </button>
+                    )}>
+                      {(close) => [...types, null].map((t) => (
+                        <button key={t ?? '_none'} onClick={() => { close(); setAskType(false); if (t !== (item.subtype ?? null)) act(() => api.setKind(item.id, item.kind, t)); }}
+                          aria-pressed={t === (item.subtype ?? null)}
+                          className="flex h-11 shrink-0 items-center justify-between gap-lg rounded-[14px] px-md text-left text-base hover:bg-[var(--panel)]">
+                          <span className={t ? '' : 'text-[var(--fg-2)]'}>{t ? facetLabel(t) : 'No type'}</span>
+                          {t === (item.subtype ?? null) && tick}
+                        </button>
+                      ))}
+                    </Popover>
+                  </div>
+                )}
               </div>
             </Section>
 
@@ -297,6 +333,7 @@ export function ItemDetail({ id, onClose, onChanged, onUndoable }: {
 
 const listNames = (n: string[]) => n.length <= 1 ? (n[0] ?? '') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
 
+const chevron = <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5l3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>;
 const primary = 'h-12 rounded-full bg-[var(--fg)] px-lg font-medium text-[var(--ground)] transition-opacity duration-200 hover:opacity-90';
 const secondary = 'h-12 rounded-full px-lg font-medium ring-1 ring-[var(--fg-2)] transition-colors duration-200 hover:bg-[var(--panel)]';
 const pill = 'flex h-10 items-center gap-xs rounded-full px-lg text-sm ring-1 ring-[var(--label)] transition-colors duration-200 hover:bg-[var(--panel)]';

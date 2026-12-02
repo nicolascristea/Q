@@ -4,12 +4,15 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 export const panel = 'absolute z-10 mt-xs flex min-w-[220px] max-h-[60vh] overflow-y-auto flex-col gap-xs rounded-sm bg-[var(--ground)] p-md shadow-[10px_10px_30px_0px_rgba(0,0,0,0.25)] ring-1 ring-[var(--fg-2)]';
 
 // A trigger with a panel under it. Closes on outside tap or Escape.
-export function Popover({ trigger, label, align = 'left', children }: {
-  trigger: (open: boolean, toggle: () => void) => ReactNode; label: string; align?: 'left' | 'right';
+// openOnMount: opens straight away, for a menu that follows on from another choice.
+export function Popover({ trigger, label, align = 'left', openOnMount = false, children }: {
+  trigger: (open: boolean, toggle: () => void) => ReactNode; label: string; align?: 'left' | 'right'; openOnMount?: boolean;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
+  // After mount, so the menu can find the row it hangs from.
+  useEffect(() => { if (openOnMount) setOpen(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) return;
     // A tap on the screen is handled by the screen itself (on click), so the tap can't fall through to a card behind it.
