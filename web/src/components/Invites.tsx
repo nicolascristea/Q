@@ -26,6 +26,7 @@ export function Invites() {
   const [opened, setOpened] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [toastEl, toast] = useToast();
+  const [list, setList] = useState<'invites' | 'requests'>('invites');
 
   const load = () => admin.invites().then(setData).catch((e) => setMsg((e as Error).message));
   useEffect(() => { load(); }, []);
@@ -90,10 +91,16 @@ export function Invites() {
       </form>
 
       <div className="flex flex-col gap-sm">
-        <div className="flex items-baseline justify-between px-lg">
-          <h3 className="text-sm font-medium text-[var(--fg-2)]">Invites</h3>
-          {invites.length > 0 && <span className={`text-sm ${dim}`}>{joined} of {invites.length} joined</span>}
+        <div role="tablist" aria-label="Lists" className="seg">
+          {([['invites', 'Invites', invites.length], ['requests', 'Asked to join', data?.requests.length ?? 0]] as const).map(([id, label, n]) => (
+            <button key={id} role="tab" aria-selected={list === id} onClick={() => setList(id)}
+              className={`h-11 rounded-full text-sm font-medium transition-colors duration-200 ${list === id ? 'bg-[var(--fg)] text-[var(--ground)]' : ''}`}>
+              {label}{n ? ` · ${n}` : ''}
+            </button>
+          ))}
         </div>
+        {list === 'invites' && <>
+        {invites.length > 0 && <p className={`px-lg pt-xs text-sm ${dim}`}>{joined} of {invites.length} joined</p>}
         {data === null && !msg && <div role="status" aria-label="Loading" className={group}>{[0, 1, 2].map((i) => <div key={i} className={`${row} ${i ? rule : ''}`}><Skeleton className="h-4 w-2/5" /><Skeleton className="h-4 w-12" /></div>)}</div>}
         {data && invites.length === 0 && <p className={note}>No invites yet.</p>}
         {invites.length > 0 && (
@@ -127,11 +134,10 @@ export function Invites() {
           </ul>
         )}
         {invites.some((i) => !i.used_at) && <p className={note}>Tap an invite to copy its link, send it again or cancel it. Sending again gives it another 30 days.</p>}
-      </div>
-
-      {!!data?.requests.length && (
-        <div className="flex flex-col gap-sm">
-          <h3 className={heading}>Asked to join</h3>
+        </>}
+        {list === 'requests' && data && (data.requests.length === 0
+          ? <p className={note}>Nobody's asking right now. Request access on the sign-in page lands here.</p>
+          : <>
           <ul className={group}>
             {data.requests.map((r, n) => (
               <li key={r.id} className={`${row} py-sm ${n ? rule : ''}`}>
@@ -141,13 +147,14 @@ export function Invites() {
                 </span>
                 <span className="flex shrink-0 gap-md">
                   <button className={`${rowAction} text-[var(--fg-2)]`} onClick={() => act(() => admin.dismiss(r.id), 'Dismissed')}>Dismiss</button>
-                  <button className={rowAction} onClick={() => pickPrefill(r)}>Invite</button>
+                  <button className={rowAction} onClick={() => { pickPrefill(r); setList('invites'); }}>Invite</button>
                 </span>
               </li>
             ))}
           </ul>
-        </div>
-      )}
+            <p className={note}>Invite fills in their email above. Dismiss takes them off the list without telling them.</p>
+          </>)}
+      </div>
       {toastEl}
     </section>
   );

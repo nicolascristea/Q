@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { access, inviteKey, setInviteKey } from '../lib/api';
 import { Logo, QMark } from './Logo';
-import { GoButton, bigGhost, pillField, pillInput } from './ui';
+import { GoButton, bigSolid, pillField, pillInput } from './ui';
 
 const REQUEST_ACCESS_EMAIL = 'nick@selflux.com';
 
@@ -91,8 +91,7 @@ export function SignIn({ again = null }: { again?: string | null }) {
       {state !== 'sent' && !invited && again === null && key.state !== 'ok' && (
         <div className="flex flex-col gap-sm">
           <p className="text-center text-sm text-[var(--fg-2)]">Q is invite-only. Not a member yet?</p>
-          <KeyField onKey={key.use} />
-          <RequestAccess email={email} fallback={requestAccessHref} />
+          <JoinOptions email={email} fallback={requestAccessHref} onKey={key.use} />
         </div>
       )}
     </main>
@@ -120,37 +119,51 @@ function useInviteKey(): KeyState {
   return { state, key: key.toUpperCase(), from, use: setKey };
 }
 
-function KeyField({ onKey }: { onKey: (k: string) => void }) {
+const textLink = 'self-center py-sm text-sm font-medium text-[var(--label)]';
+const looksLikeEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
+
+// For people without a Q: Request access is the main way in, and a key (from an invite) is the side door.
+// Request access lands on the admin's Invite friends page; if Q can't take it, it falls back to an email.
+// With an email already known it sends in one tap; otherwise it asks for one first.
+function JoinOptions({ email, fallback, onKey }: { email: string; fallback: string; onKey: (k: string) => void }) {
+  const [mode, setMode] = useState<'start' | 'email' | 'key'>('start');
+  const [addr, setAddr] = useState(email);
   const [k, setK] = useState('');
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); if (k.trim()) onKey(k.trim()); }} className={pillField}>
-      <input aria-label="Invite key" autoCapitalize="characters" autoComplete="off" spellCheck={false} value={k} onChange={(e) => setK(e.target.value)}
-        placeholder="Invite key" className={`${pillInput} ${k ? 'font-mono tracking-[0.15em]' : ''}`} />
-      <GoButton label="Use key" />
+  const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
+  useEffect(() => { setAddr(email); }, [email]);
+
+  async function request(to: string) {
+    setState('sending');
+    try { await access.request(to); setState('done'); } catch { setState('error'); }
+  }
+  if (state === 'done') return <p role="status" className="px-lg text-center text-sm">Thanks. If there's room, you'll get an email with an invite key.</p>;
+  const error = state === 'error' && <p role="alert" className="px-lg text-center text-sm">That didn't go through. <a className="underline underline-offset-4" href={fallback}>Ask by email instead</a>.</p>;
+
+  if (mode === 'key') return (
+    <form className="flex flex-col gap-sm" onSubmit={(e) => { e.preventDefault(); if (k.trim()) onKey(k.trim()); }}>
+      <input aria-label="Invite key" autoFocus autoCapitalize="characters" autoComplete="off" spellCheck={false} value={k} onChange={(e) => setK(e.target.value)}
+        placeholder="Invite key, like QK7X-M2PQ" className={`h-16 rounded-full bg-[var(--panel)] px-lg text-lg outline-none placeholder:text-[var(--fg-2)] ${k ? 'font-mono tracking-[0.15em]' : ''}`} />
+      <button className={bigSolid}>Use key</button>
+      <button type="button" onClick={() => setMode('start')} className={textLink}>I don't have a key</button>
     </form>
   );
-}
-
-// Request access lands on the admin's Invite friends page. If Q can't take it, fall back to an email.
-function RequestAccess({ email, fallback }: { email: string; fallback: string }) {
-  const [open, setOpen] = useState(false);
-  const [addr, setAddr] = useState(email);
-  const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
-  if (state === 'done') return <p role="status" className="px-lg text-center text-sm">Thanks. You'll get an email with a key if there's room.</p>;
-  if (!open) return <button type="button" onClick={() => setOpen(true)} className={bigGhost}>Request access</button>;
-  return (
-    <form className="flex flex-col gap-sm" onSubmit={async (e) => {
-      e.preventDefault();
-      setState('sending');
-      try { await access.request(addr); setState('done'); } catch { setState('error'); }
-    }}>
-      <div className={pillField}>
-        <input aria-label="Email to request access" type="email" required autoComplete="email" value={addr} onChange={(e) => setAddr(e.target.value)}
-          placeholder="Your email" className={pillInput} />
-        <GoButton label="Request access" busy={state === 'sending'} />
-      </div>
-      {state === 'error' && <p role="alert" className="px-lg text-center text-sm">That didn't go through. <a className="underline underline-offset-4" href={fallback}>Ask by email instead</a>.</p>}
+  if (mode === 'email') return (
+    <form className="flex flex-col gap-sm" onSubmit={(e) => { e.preventDefault(); if (looksLikeEmail(addr)) request(addr.trim()); }}>
+      <input aria-label="Your email" type="email" required autoFocus autoComplete="email" value={addr} onChange={(e) => setAddr(e.target.value)}
+        placeholder="Your email" className="h-16 rounded-full bg-[var(--panel)] px-lg text-lg outline-none placeholder:text-[var(--fg-2)]" />
+      <button disabled={state === 'sending'} className={bigSolid}>{state === 'sending' ? 'Sending…' : 'Request access'}</button>
+      {error}
     </form>
+  );
+  return (
+    <div className="flex flex-col gap-sm">
+      <button type="button" disabled={state === 'sending'} className={bigSolid}
+        onClick={() => (looksLikeEmail(addr) ? request(addr.trim()) : setMode('email'))}>
+        {state === 'sending' ? 'Sending…' : 'Request access'}
+      </button>
+      {error}
+      <button type="button" onClick={() => setMode('key')} className={textLink}>I have an invite key</button>
+    </div>
   );
 }
 
@@ -167,12 +180,11 @@ export function NoAccess({ email, onKey }: { email: string; onKey: () => void })
         <h2 className="text-[34px] leading-tight font-light tracking-[-0.5px]">No <QMark weight="light" /> for this email yet</h2>
         <p className="text-lg text-[var(--fg-2)]">
           {key.state === 'used' ? 'That key has been used. ' : key.state === 'ended' ? 'That key has ended. ' : key.state === 'unknown' ? "That key didn't work. " : ''}
-          <span className="font-medium text-[var(--fg)]">{email}</span> isn't invited. If you have an invite key, type it here.
+          <span className="font-medium text-[var(--fg)]">{email}</span> isn't invited yet. Ask for access, or use an invite key if you have one.
         </p>
       </div>
       <div className="flex flex-col gap-sm">
-        <KeyField onKey={key.use} />
-        <RequestAccess email={email} fallback={`mailto:${REQUEST_ACCESS_EMAIL}?subject=${encodeURIComponent('Q access request')}`} />
+        <JoinOptions email={email} fallback={`mailto:${REQUEST_ACCESS_EMAIL}?subject=${encodeURIComponent('Q access request')}`} onKey={key.use} />
         <button type="button" onClick={() => { setInviteKey(null); supabase.auth.signOut(); }} className="self-center pt-md text-sm text-[var(--fg-2)] underline underline-offset-4">Use a different email</button>
       </div>
     </main>
