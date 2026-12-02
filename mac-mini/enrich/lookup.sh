@@ -31,7 +31,7 @@ cmd="${1:-}"; shift || true
 case "$cmd" in
   osm)
     sleep 1.1   # Nominatim allows one request a second
-    get "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&extratags=1&addressdetails=1&q=$(enc "$1")" ;;
+    get "https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=en&limit=3&extratags=1&addressdetails=1&q=$(enc "$1")" ;;
   book)
     get "https://openlibrary.org/search.json?limit=3&fields=key,title,author_name,first_publish_year,number_of_pages_median,isbn&title=$(enc "$1")&author=$(enc "${2:-}")" ;;
   wikidata-film)
