@@ -49,7 +49,8 @@ function HowTo({ q, children, first }: { q: ReactNode; children: ReactNode; firs
   );
 }
 
-export function Help() {
+// libraryOwner adds the Design Library email shortcuts (Nick's accounts only).
+export function Help({ libraryOwner = false }: { libraryOwner?: boolean }) {
   const [tokens, setTokens] = useState<Token[]>([]);
   const [toastNode, toast] = useToast();
   const load = () => inputs.tokens().then((r) => setTokens(r.tokens)).catch(() => {});
@@ -109,6 +110,13 @@ export function Help() {
             <li>Send screenshots or links to <a href={`mailto:${EMAIL_IN}`} className="underline underline-offset-4">{EMAIL_IN}</a> from the address you sign in with.</li>
             <li>The subject becomes the note. Mail from other addresses is ignored.</li>
           </HowTo>
+          {libraryOwner && (
+            <HowTo q="Send inspiration to the Design Library">
+              <li>Put one hashtag in the subject (or the first line): <b>#lib</b> and Q picks the category, or <b>#poster</b>, <b>#art</b>, <b>#web</b>, <b>#motion</b>, <b>#photo</b> or <b>#ref</b>.</li>
+              <li>Any other hashtag becomes a library tag, like <b>#swiss</b>. <b>#q</b> keeps it in Q even if it looks like inspiration.</li>
+              <li>Without a hashtag, clear posters and art go to the library on their own. Anything unsure stays in Q with a Move to Design Library button.</li>
+            </HowTo>
+          )}
         </div>
       </div>
 
