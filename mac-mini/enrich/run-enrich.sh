@@ -15,5 +15,5 @@ echo "=== lookup step $(date) (limit $LIMIT) ===" >> "$LOG"
 cd "$HERE"
 claude -p "$PROMPT" \
   --permission-mode dontAsk \
-  --allowedTools "Bash($HERE/lookup.sh *),mcp__supabase__execute_sql" \
+  --allowedTools "Bash($HERE/lookup.sh *),Bash($HERE/lookup.sh:*),Bash(~/catch/lookup.sh *),mcp__supabase__execute_sql,mcp__claude_ai_Supabase__execute_sql" \
   2>&1 | tee -a "$LOG" | tail -40
