@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, groups as groupsApi, type Group, type Item, type Sighting } from '../lib/api';
+import { api, groups as groupsApi, guessCategory, LIBRARY_CATEGORIES, type Group, type Item, type LibraryCategory, type Sighting } from '../lib/api';
 import { OnImage, Status } from './ItemCard';
 import { CropImage } from './CropImage';
 import { KINDS, typesOf } from '../lib/kinds';
@@ -15,8 +15,9 @@ import type { ToastAction } from './ui';
 // A phone-first sheet: picture, the essentials, one main action, then links, sharing, where it was seen and details.
 // Full screen on phones, a centred card from tablet up.
 // onUndoable: after Mark done, Skip or Delete the sheet closes and the list shows a toast with Undo.
-export function ItemDetail({ id, onClose, onChanged, onUndoable }: {
-  id: string; onClose: () => void; onChanged: () => void; onUndoable?: (text: string, undo: ToastAction) => void;
+// libraryOwner: Nick's accounts, who can move things with an image into the Selflux Design Library.
+export function ItemDetail({ id, onClose, onChanged, onUndoable, libraryOwner = false }: {
+  id: string; onClose: () => void; onChanged: () => void; onUndoable?: (text: string, undo: ToastAction) => void; libraryOwner?: boolean;
 }) {
   const [data, setData] = useState<{ item: Item; sightings: Sighting[] } | null>(null);
   const [error, setError] = useState('');
@@ -24,6 +25,8 @@ export function ItemDetail({ id, onClose, onChanged, onUndoable }: {
   const [addingTag, setAddingTag] = useState(false);
   // Delete on something others have asks first, in a sheet.
   const [askDelete, setAskDelete] = useState(false);
+  // Move to Design Library opens a sheet with the category Q guessed, which you can change.
+  const [moveTo, setMoveTo] = useState<LibraryCategory | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
   // Just moved to a category whose types don't include the old one: the type menu opens by itself.
   const [askType, setAskType] = useState(false);
@@ -49,6 +52,14 @@ export function ItemDetail({ id, onClose, onChanged, onUndoable }: {
     catch (e) { setTagError(`Couldn't save that tag: ${(e as Error).message}`); }
   }
   const close = () => dialog.current?.close();
+  // Moving takes it off your lists at once; the Mac mini files it on its next pass. Undo works until then.
+  async function moveToLibrary(category: LibraryCategory) {
+    if (!item) return;
+    const itemId = item.id;
+    try { await api.moveToLibrary(itemId, category); } catch (e) { setError((e as Error).message); return; }
+    onChanged(); close();
+    onUndoable?.('Moved to Design Library', { label: 'Undo', run: async () => { await api.undoLibrary(itemId).catch(() => {}); onChanged(); } });
+  }
   // Mark done, Skip and Delete close the sheet, and Undo puts back the status and any shares Delete withdrew.
   async function leave(change: () => Promise<unknown>, text: string, withdrawn: Item['shares'] = []) {
     if (!item) return;
@@ -296,11 +307,8 @@ export function ItemDetail({ id, onClose, onChanged, onUndoable }: {
             </Section>
 
             <div className="flex flex-col items-center gap-md pt-sm">
-              {item.tab === 'design' && (
-                <button disabled title="Coming in the next release" className={`${secondary} w-full opacity-60`}>
-                  {item.in_library ? 'In Design Library' : 'Send to Design Library'}
-                </button>
-              )}
+              {libraryOwner && item.image_url && <LibraryAction item={item} onMove={() => setMoveTo(item.library?.category ?? guessCategory(item))}
+                onKeep={() => act(() => api.undoLibrary(item.id))} />}
               {/* Whoever added it can Delete (off their lists and out of their groups); everyone else can Skip (off their own lists).
                   Both are restorable from Showing … skipped or deleted. */}
               {item.status !== 'dismissed' && (
@@ -315,6 +323,23 @@ export function ItemDetail({ id, onClose, onChanged, onUndoable }: {
           </>
         )}
       </div>
+      {moveTo && item && (
+        <ConfirmSheet title="Move to Design Library" actions={[
+          { label: 'Move to library', kind: 'primary', onClick: () => { const c = moveTo; setMoveTo(null); moveToLibrary(c); } },
+          { label: 'Cancel', kind: 'quiet', onClick: () => setMoveTo(null) },
+        ]}>
+          <p className="text-sm font-medium">File it as</p>
+          <div role="radiogroup" aria-label="Library category" className="flex flex-wrap gap-sm">
+            {LIBRARY_CATEGORIES.map((c) => (
+              <button key={c.id} role="radio" aria-checked={moveTo === c.id} onClick={() => setMoveTo(c.id)}
+                className={`h-10 rounded-full px-md text-base transition-colors ${moveTo === c.id ? 'bg-[var(--fg)] text-[var(--ground)]' : 'text-[var(--fg)] ring-1 ring-[color-mix(in_srgb,var(--fg-2)_50%,transparent)]'}`}>
+                {c.label}
+              </button>
+            ))}
+          </div>
+          <p>It leaves your lists and goes to the library with a thumbnail, a description and style tags. Anyone you shared it with keeps it. You'll find it in Activity.</p>
+        </ConfirmSheet>
+      )}
       {askDelete && item && (
         <ConfirmSheet title={`Delete ${item.title}?`} actions={[
           { label: 'Take it out of my lists', kind: 'primary', onClick: () => { setAskDelete(false); leave(() => api.setStatus(item.id, 'dismissed'), `Took ${item.title} out of your lists`); } },
@@ -328,6 +353,23 @@ export function ItemDetail({ id, onClose, onChanged, onUndoable }: {
         </ConfirmSheet>
       )}
     </dialog>
+  );
+}
+
+// The library line at the foot of the sheet: filed, waiting for the Mac mini, suggested by Q, or the Move button.
+// It's a secondary button so Mark done stays the screen's one primary.
+function LibraryAction({ item, onMove, onKeep }: { item: Item; onMove: () => void; onKeep: () => void }) {
+  const lib = item.library;
+  if (item.in_library || lib?.status === 'done') return <p className="text-sm text-[var(--fg-2)]">In the Design Library</p>;
+  if (lib?.status === 'queued') return (
+    <p className="text-center text-sm text-[var(--fg-2)]">Waiting to go to the Design Library.{' '}
+      <button onClick={onKeep} className="underline underline-offset-4">Keep it in Q</button></p>
+  );
+  return (
+    <>
+      {lib?.status === 'suggested' && <p className="text-center text-sm text-[var(--fg-2)]">This looks like inspiration for the Design Library.</p>}
+      <button onClick={onMove} className={`${secondary} w-full`}>Move to Design Library</button>
+    </>
   );
 }
 
