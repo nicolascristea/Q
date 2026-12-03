@@ -11,6 +11,9 @@
 #   lookup.sh tmdb-providers movie|tv <tmdb_id>     TMDB (JustWatch data): where to stream in the US
 #   lookup.sh tvmaze <imdb_id>                      TVmaze: network, seasons, status
 #   lookup.sh itunes song|album|musicArtist|software "<terms>"   Apple: album, year, Apple Music / App Store link
+#   lookup.sh mixcloud-search "<terms>"            Mixcloud: shows and DJ sets (cloudcasts) matching the terms
+#   lookup.sh mixcloud <mixcloud url>               Mixcloud: one show's name, uploader, length and date
+#   lookup.sh soundcloud <soundcloud url>           SoundCloud oEmbed: a track or set's title and uploader (no search without an app key)
 #   lookup.sh page <https url>                      the item's own page: its schema.org JSON-LD (Recipe, Product, Event)
 set -euo pipefail
 [ -f "$HOME/.catch/env" ] && { set -a; . "$HOME/.catch/env"; set +a; }
@@ -56,11 +59,22 @@ case "$cmd" in
   itunes)
     case "$1" in song|album|musicArtist|software|macSoftware) ;; *) echo '{"error":"bad entity"}'; exit 0;; esac
     get "https://itunes.apple.com/search?country=US&limit=3&entity=$1&term=$(enc "$2")" ;;
+  mixcloud-search)
+    get "https://api.mixcloud.com/search/?type=cloudcast&limit=5&q=$(enc "$1")" \
+      | /usr/bin/perl -MJSON::PP -0777 -ne 'my $d = eval { decode_json($_) } or do { print $_; exit }; print encode_json([ map { { url => $_->{url}, name => $_->{name}, user => $_->{user}{name}, username => $_->{user}{username}, audio_length => $_->{audio_length}, created_time => $_->{created_time} } } @{ $d->{data} || [] } ])' ;;
+  mixcloud)
+    [[ "${1:-}" =~ ^https://(www\.|m\.)?mixcloud\.com/([^?#]+)$ ]] || { echo '{"error":"not a mixcloud.com link"}'; exit 0; }
+    path="${BASH_REMATCH[2]%/}/"
+    get "https://api.mixcloud.com/$path" \
+      | /usr/bin/perl -MJSON::PP -0777 -ne 'my $d = eval { decode_json($_) } or do { print $_; exit }; print encode_json({ url => $d->{url}, name => $d->{name}, user => $d->{user}{name}, audio_length => $d->{audio_length}, created_time => $d->{created_time}, error => $d->{error} })' ;;
+  soundcloud)
+    [[ "${1:-}" =~ ^https://((www|m|on)\.)?soundcloud\.com/ ]] || { echo '{"error":"not a soundcloud.com link"}'; exit 0; }
+    get -L "https://soundcloud.com/oembed?format=json&url=$(enc "$1")" ;;
   page)
     [[ "${1:-}" =~ ^https:// ]] || { echo '{"error":"https only"}'; exit 0; }
     # Prints only the page's JSON-LD blocks, one per line, never the rest of the page.
     get -L --max-filesize 5000000 -H "Accept: text/html" "$1" \
       | /usr/bin/perl -0777 -ne 'while (/<script[^>]*type=["\x27]application\/ld\+json["\x27][^>]*>(.*?)<\/script>/gsi) { my $j=$1; $j =~ s/\s+/ /g; print "$j\n"; }' ;;
   *)
-    sed -n '2,15p' "$0"; exit 1 ;;
+    sed -n '2,18p' "$0"; exit 1 ;;
 esac

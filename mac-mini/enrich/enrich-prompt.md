@@ -19,10 +19,10 @@ no pipes, no `&&`).
 
 Run this once and work through the rows, oldest first:
 
-    select id, kind, subtype, title, creator, year, address, url, imdb_id, tmdb_id, openlibrary_work_id, details
+    select id, kind, subtype, title, creator, year, address, url, links, imdb_id, tmdb_id, openlibrary_work_id, details
     from catch.entities
     where details_checked_at is null and list_status <> 'dismissed'
-      and kind in ('place','event','film','tv','book','track','album','artist','recipe','product','deal','app','tool')
+      and kind in ('place','event','film','tv','book','track','album','artist','podcast','recipe','product','deal','app','tool')
     order by created_at
     limit __LIMIT__;
 
@@ -65,9 +65,25 @@ has no `expires_at` and you found an end or start date, also set the `expires_at
 starting 978 or 979), `isbn10` (prefer one starting 0 or 1). Set the `openlibrary_work_id` column (the OL…W part of key) if empty. Set `year` only if the column is
 empty. Open Library's first_publish_year is sometimes wrong for old books, so never overwrite a stored year.
 
-**track, album, artist**: `itunes song|album|musicArtist "<title> <creator>"`. Take the first result whose
-artist matches the creator (ignore case and "The"). Store `album` (collectionName), `released` (releaseDate,
-date only), `apple_music` (trackViewUrl, collectionViewUrl or artistLinkUrl, without the query string).
+**track, album, artist, podcast**: work through these in order. Every link found here also goes in the `links`
+column (see Writing), so it shows on the item in Q.
+1. If the url is a SoundCloud page (soundcloud.com, m.soundcloud.com, on.soundcloud.com): `soundcloud "<url>"`. If it
+   returns a title, store `soundcloud` = the url and `links.soundcloud` = the url, and set the `creator` column to its
+   author_name only if `creator` is empty.
+2. If the url is a Mixcloud page (mixcloud.com): `mixcloud "<url>"`. If it returns a name, store `links.mixcloud` = its
+   url, `duration_min` (audio_length / 60, rounded) and `released` (created_time, date only). Set `creator` to its user
+   only if `creator` is empty.
+3. Skip this step for a podcast. `itunes song|album|musicArtist "<title> <creator>"`. Take the first result whose
+   artist matches the creator (ignore case and "The"). Store `album` (collectionName), `released` (releaseDate, date
+   only), `apple_music` (trackViewUrl, collectionViewUrl or artistLinkUrl, without the query string), and
+   `links.apple_music` = the same link.
+4. Only for a track, album or podcast that still has no link from steps 1 to 3 (most DJ sets, radio shows and live
+   recordings): `mixcloud-search "<title> <creator>"` (drop an "@ venue" part if the full title finds nothing, and
+   try once more with just the title). Take a result only when its name contains the main words of the title (the
+   set, show or track name, ignoring case and punctuation) and its user or username matches the creator (or one of
+   the creators of a b2b). A different set by the same DJ is not a match. Store `links.mixcloud` = its url and
+   `duration_min`. If nothing matches, store `"stream_found": false`. SoundCloud has no search without an app key,
+   so Q shows a SoundCloud search instead.
 
 **recipe with a url that has a path** (not just a homepage): `page "<url>"`. From a schema.org Recipe block store
 `total_min` and `cook_min` (convert ISO durations like PT1H5M to minutes), `servings` (recipeYield, first value),
@@ -90,10 +106,11 @@ For each item, one update, merging into what is there:
 
     update catch.entities set
       details = details || '<new fields as json>'::jsonb,
-      details_source = details_source || '<{"field": "osm" | "openlibrary" | "tmdb" | "wikidata" | "itunes" | "page"} for each new field>'::jsonb,
+      details_source = details_source || '<{"field": "osm" | "openlibrary" | "tmdb" | "wikidata" | "itunes" | "mixcloud" | "soundcloud" | "page"} for each new field>'::jsonb,
+      links = coalesce(links, '{}'::jsonb) || '<{"apple_music" | "mixcloud" | "soundcloud": "<url>"}, only links a lookup returned>'::jsonb,  -- music only
       details_checked_at = now(),
       updated_at = now()
-      -- plus tmdb_id / imdb_id / openlibrary_work_id / year / expires_at only where the rules above allow
+      -- plus tmdb_id / imdb_id / openlibrary_work_id / year / expires_at / creator only where the rules above allow
     where id = '<id>';
 
 Write `details_checked_at = now()` even when nothing was found, so the item is not tried again tomorrow.

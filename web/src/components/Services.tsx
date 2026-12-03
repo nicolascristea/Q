@@ -42,6 +42,7 @@ export function Services() {
       <div className="flex flex-col gap-sm">
         <h3 className={heading}>Listen on</h3>
         <Toggles items={MUSIC_SERVICES.map((s) => ({ id: s.id, label: s.label, on: p.music.includes(s.id), flip: () => toggle('music', s.id) }))} />
+        <p className={note}>A link the thing came with always shows. When nothing has it yet, like most DJ sets, SoundCloud and Mixcloud show too.</p>
       </div>
 
       <div className="flex flex-col gap-sm">
