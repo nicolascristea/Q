@@ -18,11 +18,11 @@ export function Groups() {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [tell, setTell] = useState<{ email: string; group: string } | null>(null);
 
-  const load = () => groupsApi.list().then((r) => setList(r.groups)).catch((e) => setMsg(e.message));
+  const load = () => groupsApi.list().then((r) => setList(Array.isArray(r.groups) ? r.groups : [])).catch((e) => setMsg(e.message));
   useEffect(() => { load(); }, []);
   // Removed from a shared Q, or it was deleted, while you were away: said once, here.
   const [notices, setNotices] = useState<Notice[]>([]);
-  useEffect(() => { account.notices().then((r) => setNotices(r.notices)).catch(() => {}); }, []);
+  useEffect(() => { account.notices().then((r) => setNotices(Array.isArray(r.notices) ? r.notices : [])).catch(() => {}); }, []);
   const seen = (id: string) => { setNotices((l) => l.filter((n) => n.id !== id)); account.seenNotice(id).catch(() => {}); };
   useEffect(() => { account.me().then((m) => setSharing(m.member.share_group_id ?? null)).catch(() => setSharing(null)); }, []);
 

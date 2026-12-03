@@ -10,14 +10,21 @@ export function shortPlace(item: Item): string | null {
 
 // Cards stay lean: status (where it matters), title, location, and who it's shared with.
 // Everything else (category, creator, tags, price) lives in the detail view.
-export function ItemCard({ item, onOpen }: { item: Item; onOpen: () => void }) {
+// picked: while selecting cards to move (Art & Design), a round tick shows top-right; undefined when not selecting.
+export function ItemCard({ item, onOpen, picked }: { item: Item; onOpen: () => void; picked?: boolean }) {
   // Who else shared it with you. Nothing on things you shared yourself.
   const shared = item.shares?.find((s) => !s.mine);
   const place = shortPlace(item);
   return (
     <article className={`flex flex-col overflow-hidden rounded-sm bg-[var(--panel)] shadow-inset-subtle transition-opacity duration-200 ${item.status === 'done' ? 'opacity-60' : ''}`}>
-      <button onClick={onOpen} className="text-left" aria-label={`Open ${item.title}`}>
+      <button onClick={onOpen} className="text-left" aria-label={picked === undefined ? `Open ${item.title}` : `${picked ? 'Unselect' : 'Select'} ${item.title}`}
+        aria-pressed={picked}>
         <div className="relative">
+          {picked !== undefined && (
+            <span aria-hidden="true" className={`absolute top-sm right-sm z-10 flex h-7 w-7 items-center justify-center rounded-full ring-[1.5px] ring-[var(--fg)] ${picked ? 'bg-[var(--fg)] text-[var(--ground)]' : 'bg-[color-mix(in_srgb,var(--ground)_85%,transparent)]'}`}>
+              {picked && <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 7.5l2.5 2.5L11 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+            </span>
+          )}
           {item.image_url ? (
             <CropImage src={item.image_url} className="w-full" />
           ) : (

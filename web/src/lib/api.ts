@@ -5,11 +5,29 @@ export type Share = { group: string; group_id: string; by: string; mine: boolean
 export type Item = {
   id: string; kind: string; intent: string | null; title: string; creator: string | null; year: number | null;
   url: string | null; links: Record<string, string>; address: string | null; lat?: number | null; lng?: number | null; topics: string[]; subtype: string | null;
-  expires_at: string | null; price_text: string | null; in_library: boolean; imdb_id?: string | null; openlibrary_work_id?: string | null;
-  status: 'to_do' | 'done' | 'dismissed'; tags: string[]; saved: boolean; private: boolean; added_by_me: boolean; shares: Share[] | null;
+  expires_at: string | null; price_text: string | null; in_library: boolean; library?: LibraryEntry | null; imdb_id?: string | null; openlibrary_work_id?: string | null;
+  status: 'to_do' | 'done' | 'dismissed' | 'library'; tags: string[]; saved: boolean; private: boolean; added_by_me: boolean; shares: Share[] | null;
   times_seen: number; last_seen: string | null; image_url: string | null;
   tab: TabId; travel?: 'road_trip' | 'far_away'; miles?: number | null;
 };
+// A move to the Design Library: waiting for the Mac mini (queued), filed (done), or Q's suggestion (suggested).
+export const LIBRARY_CATEGORIES = [
+  { id: 'poster', label: 'Poster' }, { id: 'art', label: 'Art' }, { id: 'website', label: 'Website' },
+  { id: 'motion-graphics', label: 'Motion' }, { id: 'photo', label: 'Photo' }, { id: 'reference', label: 'Reference' },
+] as const;
+export type LibraryCategory = typeof LIBRARY_CATEGORIES[number]['id'];
+export type LibraryEntry = { status: 'queued' | 'done' | 'suggested'; category: LibraryCategory; by?: string; at?: string; via?: string };
+// Q's first guess at the library category, from how the catch was filed (same table as q-api's library.ts).
+export function guessCategory(item: Item): LibraryCategory {
+  const s = (item.subtype ?? '').toLowerCase();
+  if (s === 'poster' || s === 'typography') return 'poster';
+  if (['illustration', 'art', 'generative', 'digital-art', 'digital art'].includes(s)) return 'art';
+  if (s === 'interface' || s === 'website' || s === 'web' || item.kind === 'website') return 'website';
+  if (['photography', 'photo', 'still', 'film-still', 'architecture', 'interior'].includes(s)) return 'photo';
+  if (s === 'motion' || s === 'animation' || item.kind === 'video') return 'motion-graphics';
+  return 'reference';
+}
+
 export type Sighting = {
   id: string; title_seen: string; creator_seen: string | null; evidence: string | null; confidence: number | null;
   status: string; ig_handle: string | null; ig_post_url: string | null; captured_at: string; image_url: string | null;
@@ -50,7 +68,9 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   pile: (tab: TabId, status = 'to_do') => call<PileResponse>(`/pile?tab=${tab}&status=${status}`),
   // Every tab at once: Account › Activity lists done and skipped things.
-  activity: (status: 'done' | 'dismissed') => call<PileResponse>(`/pile?status=${status}`),
+  moveToLibrary: (id: string, category: LibraryCategory) => call(`/items/${id}/library`, { method: 'POST', body: JSON.stringify({ category }) }),
+  undoLibrary: (id: string) => call(`/items/${id}/library/undo`, { method: 'POST', body: '{}' }),
+  activity: (status: 'done' | 'dismissed' | 'library') => call<PileResponse>(`/pile?status=${status}`),
   search: (q: string) => call<PileResponse>(`/search?q=${encodeURIComponent(q)}`),
   item: (id: string) => call<{ item: Item; sightings: Sighting[] }>(`/items/${id}`),
   setStatus: (id: string, status: Item['status']) => call(`/items/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),

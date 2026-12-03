@@ -178,7 +178,11 @@ export function uploadsFromEmail(msg: PostmarkInbound): Upload[] {
   const subject = (msg.Subject ?? '').replace(/^(fwd?|fw|re):\s*/i, '').trim();
   const body = msg.StrippedTextReply || msg.TextBody || '';
   const url = firstLink(subject, body);
-  const note = subject && subject !== url ? subject : null;
+  // Hashtags (#lib, #poster, #q…) route the catch; they may be in the subject or the body's first line.
+  const firstLine = body.split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? '';
+  const bodyTags = (firstLine.match(/(?:^|\s)#[a-z][a-z0-9-]{0,30}\b/gi) ?? []).map((t) => t.trim())
+    .filter((t) => !new RegExp(`(^|\\s)${t}\\b`, 'i').test(subject));
+  const note = [subject && subject !== url ? subject : null, bodyTags.join(' ') || null].filter(Boolean).join(' ') || null;
   const images = (msg.Attachments ?? []).filter((a) => a.Content && IMAGE_TYPES[(a.ContentType ?? '').toLowerCase()]);
   if (images.length === 0) return url ? [{ url, note }] : [];
   return images.slice(0, 20).map((a) => ({

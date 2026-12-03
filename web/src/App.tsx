@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
-import { api, account, inputs, setInviteKey, groups as groupsApi, type Home, type Me, type Item, type PileResponse } from './lib/api';
+import { api, account, guessCategory, inputs, setInviteKey, groups as groupsApi, type Home, type Me, type Item, type PileResponse } from './lib/api';
 import { facetLabel, facets, TOPIC_TABS, UNTYPED, inSources, SORTS, loadPrefs, savePrefs, sortItems, type Sort, type Sources } from './lib/queue';
 import { FilterMenu } from './components/FilterMenu';
 import { ShowingLine } from './components/ShowingLine';
@@ -20,7 +20,7 @@ import { NoAccess, SignIn } from './components/SignIn';
 import { Invites } from './components/Invites';
 import { ItemCard } from './components/ItemCard';
 import { ItemDetail } from './components/ItemDetail';
-import { PendingCards, usePending } from './components/Pending';
+import { Incoming, IncomingButton, usePending } from './components/Pending';
 import { Banner } from './components/edge/Banner';
 import { ago, flush, keepPile, keptPile, outbox, type Waiting } from './lib/offline';
 import { Profile } from './components/Profile';
@@ -28,7 +28,7 @@ import { Groups } from './components/Groups';
 import { Help } from './components/Help';
 import { Logo, LogoSpinner, QMark } from './components/Logo';
 import { PullToRefresh } from './components/PullToRefresh';
-import { CardSkeletons, Message, Skeleton, ghost, solid, useToast } from './components/ui';
+import { bigSolid, CardSkeletons, Message, Skeleton, ghost, solid, useToast } from './components/ui';
 import { DistanceFilter } from './components/DistanceFilter';
 import { distanceTo, loadDistance, saveDistance, type DistancePrefs, type Point } from './lib/distance';
 import { countryOf } from './lib/country';
@@ -193,6 +193,8 @@ export default function App() {
 
   // The tabs get the category row, filters and the Add/Search bar; Help, Shared Qs and Account have a × instead.
   const tabId = view.kind === 'tab' ? view.tab : null;
+  const [picking, setPicking] = useState<Set<string> | null>(null);
+  useEffect(() => { setPicking(null); }, [tabId]);
   const listing = tabId !== null;
   const load = useCallback(async () => {
     if (!session || !tabId) return;
@@ -223,7 +225,7 @@ export default function App() {
     return () => { window.removeEventListener('online', online); window.removeEventListener('q:outbox', count); };
   }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
   // Just-added things wait at the front of the list until Q has read them; when one lands, the list reloads.
-  const pending = usePending(!!session, load, toast);
+  const pending = usePending(!!session, load, view.kind === 'incoming', toast);
   useEffect(() => { if (!adding) pending.refresh(); }, [adding]); // eslint-disable-line react-hooks/exhaustive-deps
   const loadFound = useCallback(async () => {
     if (!session || !searchQ) return;
@@ -267,10 +269,26 @@ export default function App() {
   const email = session.user.email ?? '';
   const fullName = [me?.member.first_name, me?.member.last_name].filter(Boolean).join(' ') || me?.member.display_name || email;
 
-  const card = (i: Item) => <ItemCard key={i.id} item={i} onOpen={() => openItem(i.id)} />;
+  // Selecting on Art & Design (library owners): tap cards with an image to pick them, then move them all at once.
+  const pickable = (i: Item) => !!i.image_url && !i.in_library;
+  const card = (i: Item) => picking
+    ? <ItemCard key={i.id} item={i} picked={pickable(i) ? picking.has(i.id) : undefined}
+        onOpen={() => pickable(i) && setPicking((p) => { const n = new Set(p); if (n.has(i.id)) n.delete(i.id); else n.add(i.id); return n; })} />
+    : <ItemCard key={i.id} item={i} onOpen={() => openItem(i.id)} />;
+  async function movePicked() {
+    if (!picking || !data) return;
+    const chosen = data.items.filter((i) => picking.has(i.id));
+    const moved: string[] = [];
+    for (const i of chosen) await api.moveToLibrary(i.id, guessCategory(i)).then(() => moved.push(i.id)).catch(() => {});
+    setPicking(null); load();
+    const failed = chosen.length - moved.length;
+    toast(`Moved ${moved.length} to Design Library${failed ? `. ${failed} couldn't move` : ''}`, { label: 'Undo', run: async () => {
+      for (const id of moved) await api.undoLibrary(id).catch(() => {});
+      load();
+    } });
+  }
   const grid = (items: Item[]) => (
     <div className="grid grid-cols-1 gap-md min-[400px]:grid-cols-2 tablet:grid-cols-3 desktop:grid-cols-4">
-      {tabId && <PendingCards tab={tabId} captures={pending.captures} onRetry={pending.retry} onRemove={pending.remove} />}
       {items.map(card)}
     </div>
   );
@@ -399,7 +417,7 @@ export default function App() {
       {!listing ? (
         // Help, Shared Qs and Account take the whole screen; the × stays in reach as you scroll and goes back to where you were.
         <header className="sticky top-0 z-20 -mx-md -mt-lg flex items-center justify-end bg-[var(--ground)] px-md pt-lg pb-sm tablet:-mx-lg tablet:px-lg desktop:-mx-xl desktop:px-xl">
-          <button onClick={closePage} aria-label={`Close ${view.kind === 'help' ? 'help' : view.kind === 'groups' ? 'shared Qs' : view.kind === 'invites' ? 'invites' : 'account'}`}
+          <button onClick={closePage} aria-label={`Close ${view.kind === 'help' ? 'help' : view.kind === 'groups' ? 'shared Qs' : view.kind === 'invites' ? 'invites' : view.kind === 'incoming' ? 'incoming' : 'account'}`}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--panel)]">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
           </button>
@@ -407,7 +425,10 @@ export default function App() {
       ) : (
         // Help on the left, the Q in the middle (home), Shared Qs and you on the right.
         <header className="grid grid-cols-[1fr_auto_1fr] items-center">
-          <span className="justify-self-start"><HelpButton onClick={() => goPage({ kind: 'help' })} current={false} /></span>
+          <span className="flex items-center gap-xs justify-self-start">
+            <HelpButton onClick={() => goPage({ kind: 'help' })} current={false} />
+            <IncomingButton reading={pending.counts.reading} onClick={() => goPage({ kind: 'incoming' })} />
+          </span>
           <button onClick={() => goTab(tabs[0].id)} className="leading-none" aria-label="Q home"><Logo size={36} /></button>
           <span className="flex items-center gap-xs justify-self-end">
             <GroupsButton onClick={() => goPage({ kind: 'groups' })} current={false} />
@@ -478,6 +499,11 @@ export default function App() {
             <div className={`menu-row ${loading || error ? 'invisible' : ''}`}>
               <ShowingLine groups={groups} sources={sources} onSources={(next) => updatePrefs({ ...prefs, sources: next })}
                 count={items.length} tab={tabId} />
+            {tabId === 'design' && me?.admin && (
+              <button onClick={() => setPicking((p) => (p ? null : new Set()))} className="h-8 shrink-0 text-sm font-medium underline underline-offset-4">
+                {picking ? 'Cancel' : 'Select'}
+              </button>
+            )}
             {/* The calendar is always in date order, so it has no sort. */}
             {!(tabId === 'events' && eventView === 'calendar') && <Popover label="Sort" align="right" trigger={(open, toggle) => (
               <button onClick={toggle} aria-expanded={open} aria-haspopup="true" className="flex h-8 shrink-0 items-center gap-xs text-sm font-medium">
@@ -510,10 +536,11 @@ export default function App() {
         {view.kind === 'profile' && <Profile name={{ first: me?.member.first_name ?? '', last: me?.member.last_name ?? '' }} email={email}
           onSaved={loadMe} onSignOut={() => supabase.auth.signOut()} onOpen={openItem} version={version}
           onInvites={me?.admin ? () => goPage({ kind: 'invites' }) : undefined} />}
-        {view.kind === 'help' && <Help />}
+        {view.kind === 'help' && <Help libraryOwner={!!me?.admin} />}
         {view.kind === 'invites' && <Invites />}
+        {view.kind === 'incoming' && <Incoming captures={pending.captures} onRetry={pending.retry} onRemove={pending.remove} />}
         {view.kind === 'tab' && data && !loading && (
-          items.length === 0 && pending.captures.length === 0
+          items.length === 0
             ? (data.items.some((i) => i.status === 'to_do')
               ? <Message tab={view.tab} seed="filtered" title="Nothing matches these filters"
                   action={<button onClick={showEverything} className={ghost}>Show everything</button>}>
@@ -539,12 +566,19 @@ export default function App() {
         )}
       </main>
 
-      {listing && <BottomNav searching={searching} query={query} onQuery={setQuery} onSearchOpen={() => setSearching(true)}
+      {listing && picking && (
+        <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[560px] px-lg pb-[max(env(safe-area-inset-bottom),28px)]">
+          <button onClick={movePicked} disabled={picking.size === 0} className={bigSolid}>
+            {picking.size === 0 ? 'Pick things to move' : `Move ${picking.size} to Design Library`}
+          </button>
+        </div>
+      )}
+      {listing && !picking && <BottomNav searching={searching} query={query} onQuery={setQuery} onSearchOpen={() => setSearching(true)}
         onSearch={() => { if (query.trim()) runSearch(query.trim()); }}
         onClose={closeSearch} onAdd={openAdd} />}
       {!adding && <BacklogToast onFinished={load} />}
       {adding && <AddSheet origin={adding} fromShare={fromShare} onClose={closeAdd} />}
-      {open && <ItemDetail id={open} onClose={closeItem} onChanged={() => { load(); loadFound(); setVersion((v) => v + 1); }} onUndoable={toast} />}
+      {open && <ItemDetail id={open} onClose={closeItem} onChanged={() => { load(); loadFound(); setVersion((v) => v + 1); }} onUndoable={toast} libraryOwner={!!me?.admin} />}
       {toastNode}
     </div>
     </PullToRefresh>

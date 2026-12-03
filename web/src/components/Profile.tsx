@@ -79,19 +79,22 @@ function Activity({ onOpen, version }: { onOpen: (id: string) => void; version: 
   const [items, setItems] = useState<Item[] | null>(null);
   const [err, setErr] = useState('');
   const [type, setType] = useState<string>('all');
-  const [status, setStatus] = useState<'both' | 'done' | 'dismissed'>('both');
-  const load = () => Promise.all([api.activity('done'), api.activity('dismissed')])
-    .then(([d, s]) => setItems([...d.items, ...s.items].sort((a, b) => (b.last_seen ?? '').localeCompare(a.last_seen ?? ''))))
+  const [status, setStatus] = useState<'both' | 'done' | 'dismissed' | 'library'>('both');
+  // Things moved to the Design Library come back with their own status so the row can say so.
+  const load = () => Promise.all([api.activity('done'), api.activity('dismissed'), api.activity('library').catch(() => ({ items: [] as Item[] }))])
+    .then(([d, s, l]) => setItems([...d.items, ...s.items, ...l.items.map((i) => ({ ...i, status: 'library' as const }))].sort((a, b) => (b.last_seen ?? '').localeCompare(a.last_seen ?? ''))))
     .catch((e) => setErr((e as Error).message));
   useEffect(() => { load(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   const tabs = TABS.filter((t) => items?.some((i) => i.tab === t.id));
   const shown = (items ?? []).filter((i) => (type === 'all' || i.tab === type) && (status === 'both' || i.status === status));
+  const moved = items?.some((i) => i.status === 'library') ?? false;
   return (
     <div className="flex flex-col gap-md">
       <p className="text-[var(--fg-2)]">Done and skipped things leave your Q but stay in everyone else's.</p>
       <div className="seg my-sm">
         <Pick label="Type" value={type} onChange={setType} options={[{ id: 'all', label: 'All types' }, ...tabs.map((t) => ({ id: t.id as string, label: sentence(t.many) }))]} />
-        <Pick label="Status" value={status} onChange={setStatus} options={[{ id: 'both', label: 'Done and skipped' }, { id: 'done', label: 'Done' }, { id: 'dismissed', label: 'Skipped' }]} />
+        <Pick label="Status" value={status} onChange={setStatus} options={[{ id: 'both', label: moved ? 'Everything' : 'Done and skipped' }, { id: 'done', label: 'Done' }, { id: 'dismissed', label: 'Skipped' },
+          ...(moved ? [{ id: 'library' as const, label: 'Moved to Design Library' }] : [])]} />
       </div>
       {err && <p role="alert">{err}</p>}
       {items === null && !err && <div role="status" aria-label="Loading" className={group}>{[0, 1, 2].map((i) => <div key={i} className={`${row} ${i ? rule : ''}`}><Skeleton className="h-4 w-2/5" /><Skeleton className="h-4 w-12" /></div>)}</div>}
@@ -109,7 +112,7 @@ function Activity({ onOpen, version }: { onOpen: (id: string) => void; version: 
                   {i.image_url ? <img src={i.image_url} alt="" className="h-11 w-11 object-cover" /> : <Pattern tab={i.tab} kind={i.kind} title={i.title} className="h-11 w-11 bg-[var(--ground)]" />}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col"><span className="truncate">{i.title}</span>
-                  <span className="truncate text-sm text-[var(--fg-2)]">{sentence(t?.one ?? 'thing')} · {i.status === 'done' ? 'Done' : 'Skipped'}</span></span>
+                  <span className="truncate text-sm text-[var(--fg-2)]">{sentence(t?.one ?? 'thing')} · {i.status === 'done' ? 'Done' : i.status === 'library' ? (i.in_library ? 'In Design Library' : 'Going to Design Library') : 'Skipped'}</span></span>
                 </button>
                 {i.status === 'dismissed' ? <button onClick={() => api.setStatus(i.id, 'to_do').then(load)} className={rowAction}>Restore</button> : chevron}
               </li>
