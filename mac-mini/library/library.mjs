@@ -116,7 +116,13 @@ function describe(dir, item, cropFile, fullFile, hint) {
     .replaceAll('__CROP__', cropFile).replaceAll('__FULL__', fullFile)
     .replaceAll('__TITLE__', item.title ?? '').replaceAll('__CREATOR__', item.creator ?? '')
     .replaceAll('__CATEGORY__', item.library.category).replaceAll('__SUBTYPE__', item.subtype ?? '')
-    .replaceAll('__HINT__', hint.join(', ') || 'none');
+    .replaceAll('__HINT__', hint.join(', ') || 'none')
+    .replaceAll('__SOURCE__', item.library.via === 'add'
+      ? 'Nick added this image straight to the library, so both images are the same picture: it is the artwork, not a screenshot. Set crop_ok true.'
+      : 'It came from a screenshot in Q.')
+    .replaceAll('__AUTO__', item.library.category === 'auto'
+      ? 'The category is "auto": pick one and return it as **category**: graphic (posters, branding, packaging, editorial, type), illustration, art, photo, film (stills), website, motion-graphics or space (architecture, interiors). Use reference only if none fits.'
+      : 'Return **category**: null.');
   const r = spawnSync('claude', ['-p', prompt, '--permission-mode', 'dontAsk', '--allowedTools', 'Read'],
     { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 240_000 });
   const text = `${r.stdout ?? ''}`;
@@ -135,13 +141,15 @@ async function fileOne(item) {
     const size = sizeOf(full);
     sips('-s', 'format', 'bmp', '--resampleWidth', '96', full, '--out', small);
     const { px, w, h } = readBmp(small);
-    const band = bandFromPixels(px, w, h);
+    // Pieces added in the Design Library are the artwork already; only screenshots from Q need cutting out.
+    const added = item.library.via === 'add';
+    const band = added ? null : bandFromPixels(px, w, h);
     cropTo(full, band ?? { x0: 0, y0: 0, x1: 1, y1: 1 }, size, crop);
 
     const hint = [...(item.library.tags ?? [])];
     let entry = describe(dir, item, crop, full, hint);
     // Claude says the cut missed part of the artwork (or kept app chrome): use its box on the full screenshot instead.
-    if (entry.crop_ok === false && Array.isArray(entry.box) && entry.box.length === 4) {
+    if (!added && entry.crop_ok === false && Array.isArray(entry.box) && entry.box.length === 4) {
       const [x0, y0, x1, y1] = entry.box.map(Number);
       if ([x0, y0, x1, y1].every((v) => v >= 0 && v <= 1) && x1 - x0 > 0.1 && y1 - y0 > 0.1) cropTo(full, { x0, y0, x1, y1 }, size, crop);
     }
@@ -153,9 +161,11 @@ async function fileOne(item) {
     form.set('thumbnail', new Blob([readFileSync(thumb)], { type: 'image/jpeg' }), 'thumb.jpg');
     form.set('description', String(entry.description ?? ''));
     form.set('tags', JSON.stringify(entry.tags ?? []));
+    // Added with category 'auto': Claude picked one (POST /done ignores it when the piece already has a category).
+    if (item.library.category === 'auto' && entry.category) form.set('category', String(entry.category));
     for (const k of ['primary_color', 'brightness', 'high_contrast', 'has_typography']) if (entry[k] != null) form.set(k, String(entry[k]));
     const done = await api(`/library/${item.id}/done`, { method: 'POST', body: form });
-    console.log(`filed ${item.id} "${item.title}" as ${item.library.category} -> ${done.design_library_id}`);
+    console.log(`filed ${item.id} "${item.title}" as ${entry.category && item.library.category === 'auto' ? entry.category : item.library.category} -> ${done.design_library_id}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

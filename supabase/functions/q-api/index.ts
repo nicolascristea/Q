@@ -12,15 +12,17 @@ import postgres from 'npm:postgres@3.4.5';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import { clusterTrips, DEFAULT_RANGES, type Home, placeEntity, type Ranges, TABS } from './tabs.ts';
 import { adminIds, INVITE_DAYS, inviteEmail, inviteLink, newKey, normalizeKey, sendInvite, showKey } from './invites.ts';
-import { cleanTags, guessCategory, imageSize, isCategory, LIBRARY_CATEGORIES, LIBRARY_FOLDERS, orientation } from './library.ts';
-import { BACKLOG_LIMIT, backlogLeft, ingest, remainingToday, senderEmail, senderLooksForged, uploadsFromEmail, uploadsFromForm } from './inputs.ts';
+import { cleanTags, guessCategory, imageSize, isCategory, LIBRARY_CATEGORIES, LIBRARY_FOLDERS, orientation, pageImage, titleFromFile } from './library.ts';
+import { BACKLOG_LIMIT, backlogLeft, IMAGE_TYPES, imageType, ingest, remainingToday, senderEmail, senderLooksForged, uploadsFromEmail, uploadsFromForm } from './inputs.ts';
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3 });
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false },
 });
 const OWNER_EMAIL = (Deno.env.get('Q_OWNER_EMAIL') ?? '').toLowerCase();
-const ORIGINS = (Deno.env.get('Q_ALLOWED_ORIGINS') ?? 'https://q.selflux.com,http://localhost:5173').split(',').map((s) => s.trim());
+const ORIGINS = [...(Deno.env.get('Q_ALLOWED_ORIGINS') ?? 'https://q.selflux.com,http://localhost:5173').split(',').map((s) => s.trim()),
+  // The Design Library (selflux.com/design-library) adds pieces through /library/add.
+  'https://selflux.com', 'https://www.selflux.com'];
 // Vercel preview deployments. CORS is not the security boundary here (every call needs a bearer token).
 const PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.vercel\.app$/;
 // Invite keys work with any email (friends often sign in with another address). false: only the invited one.
@@ -313,7 +315,10 @@ async function fileInLibrary(entityId: string, form: FormData) {
   const ext = bytes[0] === 0x89 ? 'png' : bytes[0] === 0xff ? 'jpg' : bytes[0] === 0x52 ? 'webp' : null;
   if (!ext) throw new HttpError(400, 'original must be a JPEG, PNG or WebP');
   const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('');
-  const folder = LIBRARY_FOLDERS[e.library.category as keyof typeof LIBRARY_FOLDERS] ?? 'Reference';
+  // Pieces added with category 'auto' take the category the Mac mini picked.
+  const category = isCategory(e.library.category) ? e.library.category
+    : isCategory(form.get('category')) ? form.get('category') as string : 'reference';
+  const folder = LIBRARY_FOLDERS[category as keyof typeof LIBRARY_FOLDERS] ?? 'Reference';
   const name = `${hash}.${ext}`, thumbName = `${hash}.jpg`;
   const bucket = admin.storage.from('DesignReferences');
   const up1 = await bucket.upload(`${folder}/original/${name}`, bytes, { contentType: `image/${ext === 'jpg' ? 'jpeg' : ext}`, upsert: true });
@@ -333,19 +338,115 @@ async function fileInLibrary(entityId: string, form: FormData) {
       insert into public.design_library (filename, media_type, original_url, thumbnail_url, description, tags, orientation,
                                          width, height, aspect_ratio, source_url, notes,
                                          primary_color, brightness, high_contrast, has_typography)
-      values (${name}, ${e.library.category}, ${publicUrl(`${folder}/original/${name}`)}, ${publicUrl(`${folder}/thumbnails/${thumbName}`)},
+      values (${name}, ${category}, ${publicUrl(`${folder}/original/${name}`)}, ${publicUrl(`${folder}/thumbnails/${thumbName}`)},
               ${description}, ${sql.array(tags)}, ${orientation(size.width, size.height)}, ${size.width}, ${size.height},
-              ${Math.round((size.width / size.height) * 100) / 100}, ${e.ig_post_url ?? null},
-              ${`From Q: ${e.title}${caught ? `, caught ${caught}` : ''}`},
+              ${Math.round((size.width / size.height) * 100) / 100}, ${e.library.source_url ?? e.ig_post_url ?? null},
+              ${e.library.via === 'add' ? `Added ${caught ?? ''}`.trim() : `From Q: ${e.title}${caught ? `, caught ${caught}` : ''}`},
               ${primaryColor}, ${brightness}, ${highContrast}, ${hasTypography})
       returning id`;
     await tx`update catch.entities set design_library_id = ${r.id},
-               details = jsonb_set(details, '{library}', (details->'library') || jsonb_build_object('status', 'done', 'filed_at', now())),
+               details = jsonb_set(details, '{library}', (details->'library') || jsonb_build_object('status', 'done', 'filed_at', now(), 'category', ${category}::text)),
                updated_at = now()
              where id = ${entityId}`;
     return r;
   });
   return { ok: true, design_library_id: row.id };
+}
+
+// Pieces added in the Design Library itself. Each one becomes a capture (the image, kept in the catches bucket),
+// a design entity queued for the library, and the sighting that joins them, so GET /library/queue serves it to the
+// Mac mini exactly like a Move from Q. No user_items row, so it never shows in anyone's Q.
+type LibraryUpload = { bytes: Uint8Array; type: string; name: string | null; source: string | null };
+const LIBRARY_MAX_BYTES = 15 * 1024 * 1024;
+
+async function fetchImage(link: string): Promise<LibraryUpload | string> {
+  let url: URL;
+  try { url = new URL(link); } catch { return "That link doesn't look right."; }
+  if (!/^https?:$/.test(url.protocol)) return "That link doesn't look right.";
+  const get = (u: string) => fetch(u, { redirect: 'follow', signal: AbortSignal.timeout(15_000),
+    headers: { 'user-agent': 'Mozilla/5.0 (compatible; SelfluxDesignLibrary/1.0)', accept: 'text/html,image/*;q=0.9,*/*;q=0.5' } });
+  try {
+    let res = await get(url.href);
+    if (!res.ok) return `Couldn't open that link (${res.status}).`;
+    let type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    if (type === 'text/html' || type === 'application/xhtml+xml') {
+      const img = pageImage(await res.text(), res.url);
+      if (!img) return "That page doesn't name a main image. Save the image and drop it in instead.";
+      res = await get(img);
+      if (!res.ok) return `Couldn't download the page's image (${res.status}).`;
+      type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.byteLength > LIBRARY_MAX_BYTES) return 'That image is over 15 MB.';
+    const sniffed = imageType(bytes) ?? (IMAGE_TYPES[type] ? type : null);
+    if (!sniffed) return "That link isn't an image or a page with one.";
+    return { bytes, type: sniffed, name: decodeURIComponent(new URL(res.url).pathname.split('/').pop() ?? ''), source: url.href };
+  } catch {
+    return "Couldn't open that link.";
+  }
+}
+
+async function addToLibrary(userId: string, form: FormData) {
+  const wanted = String(form.get('category') ?? 'auto');
+  const category = wanted === 'auto' || isCategory(wanted) ? wanted : null;
+  if (!category) throw new HttpError(400, `category must be auto or one of ${LIBRARY_CATEGORIES.join(', ')}`);
+  const results: { name: string | null; status: 'queued' | 'already' | 'rejected'; error?: string }[] = [];
+  const uploads: LibraryUpload[] = [];
+  const files = form.getAll('file').filter((f): f is File => f instanceof File && f.size > 0);
+  if (files.length > 20) throw new HttpError(400, 'send at most 20 images at a time');
+  for (const f of files) {
+    if (f.size > LIBRARY_MAX_BYTES) { results.push({ name: f.name, status: 'rejected', error: 'over 15 MB' }); continue; }
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const type = imageType(bytes) ?? (IMAGE_TYPES[f.type] ? f.type : null);
+    if (!type) { results.push({ name: f.name, status: 'rejected', error: 'not an image' }); continue; }
+    uploads.push({ bytes, type, name: f.name, source: null });
+  }
+  const link = String(form.get('text') ?? '').trim();
+  if (link) {
+    const got = await fetchImage(link);
+    if (typeof got === 'string') results.push({ name: link, status: 'rejected', error: got });
+    else uploads.push(got);
+  }
+  if (uploads.length === 0 && results.length === 0) throw new HttpError(400, 'add an image or a link');
+
+  for (const u of uploads) {
+    const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', u.bytes as BufferSource))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const [seen] = await sql`
+      select c.id, e.design_library_id, e.details->'library'->>'status' as status
+      from catch.captures c
+      left join catch.sightings s on s.capture_id = c.id
+      left join catch.entities e on e.id = s.entity_id
+      where c.image_sha256 = ${sha} and (e.design_library_id is not null or e.details->'library'->>'status' in ('queued', 'done'))
+      limit 1`;
+    if (seen) { results.push({ name: u.name, status: 'already' }); continue; }
+    const ext = IMAGE_TYPES[u.type] ?? 'jpg';
+    const now = new Date();
+    const path = `library/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${sha}.${ext}`;
+    const up = await admin.storage.from('catches').upload(path, u.bytes, { contentType: u.type, upsert: true });
+    if (up.error) { results.push({ name: u.name, status: 'rejected', error: 'could not save the image' }); continue; }
+    const title = titleFromFile(u.name);
+    const entry = { status: 'queued', category, by: userId, at: now.toISOString(), via: 'add', tags: [] as string[],
+                    ...(u.source ? { source_url: u.source } : {}) };
+    await sql.begin(async (tx) => {
+      // status 'done': the catch run must not read it as a screenshot of things to do.
+      const [c] = await tx`
+        insert into catch.captures (source, owner_id, image_path, image_sha256, status, processed_at, note)
+        values ('web', ${userId}, ${path}, ${sha}, 'done', now(), 'Added in the Design Library')
+        on conflict do nothing returning id`;
+      const captureId = c?.id ?? (await tx`select id from catch.captures where image_sha256 = ${sha}`)[0].id;
+      const [e] = await tx`
+        insert into catch.entities (kind, title, url, details)
+        values ('design', ${title}, ${u.source}, ${sql.json({ library: entry })}) returning id`;
+      await tx`insert into catch.sightings (capture_id, entity_id, kind, title_seen, status)
+               values (${captureId}, ${e.id}, 'design', ${title}, 'confirmed')`;
+      // The sightings trigger puts every new sighting in its owner's pile and shares it with their group.
+      // A library add isn't a thing to do, so take it back out of both.
+      await tx`delete from catch.group_shares where entity_id = ${e.id}`;
+      await tx`delete from catch.user_items where entity_id = ${e.id}`;
+    });
+    results.push({ name: u.name, status: 'queued' });
+  }
+  return { results, queued: results.filter((r) => r.status === 'queued').length };
 }
 
 function json(req: Request, body: unknown, status = 200) {
@@ -397,6 +498,19 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
       write();
       return await fileInLibrary(path[1], await req.formData());
     }
+    // POST /library/add  multipart: file (up to 20 images), text (a link to an image or a page), category (or 'auto').
+    // The Design Library's own Add sheet. Each piece waits in the same queue as a Move from Q, so the Mac mini's
+    // library step describes, tags and files it; nothing here touches public.design_library.
+    if (req.method === 'POST' && path[1] === 'add' && !path[2]) {
+      write();
+      return await addToLibrary(caller.userId, await req.formData());
+    }
+    // GET /library/waiting  — how many added pieces the library step hasn't filed yet.
+    if (req.method === 'GET' && path[1] === 'waiting') {
+      const [c] = await sql`select count(*)::int as waiting from catch.entities
+                            where details->'library'->>'via' = 'add' and details->'library'->>'status' = 'queued' and design_library_id is null`;
+      return c;
+    }
     throw new HttpError(404, 'no such route');
   }
 
@@ -440,6 +554,7 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
       where (c.owner_id = ${caller.userId}
          or c.id in (select capture_id from catch.capture_senders where user_id = ${caller.userId}))
         and c.source <> 'export' -- a backlog would fill this list; it has its own toast
+        and c.note is distinct from 'Added in the Design Library'
       order by c.captured_at desc limit 30`;
     const urls = await signImages(rows.map((r) => r.image_path));
     return {
@@ -474,8 +589,8 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
     }
   }
 
-  // GET /me
-  if (req.method === 'GET' && path[0] === 'me') {
+  // GET /me  (only /me itself: /me/notices and /me/export have their own handlers below)
+  if (req.method === 'GET' && path[0] === 'me' && !path[1]) {
     const [m] = await sql`select user_id, display_name, first_name, last_name, onboarded_at, local_miles, road_trip_miles, share_group_id, tab_order from catch.members where user_id = ${caller.userId}`;
     const { homes } = await homesAndRanges(caller.userId);
     const groups = await sql`select g.id, g.name, gm.role from catch.groups g join catch.group_members gm on gm.group_id = g.id where gm.user_id = ${caller.userId}`;

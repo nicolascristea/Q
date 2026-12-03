@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1.0.8';
-import { cleanTags, guessCategory, imageSize, libraryRoute, orientation } from './library.ts';
+import { cleanTags, guessCategory, imageSize, isCategory, libraryRoute, orientation, pageImage, titleFromFile } from './library.ts';
 import { uploadsFromEmail } from './inputs.ts';
 
 Deno.test('subtype picks the category', () => {
@@ -43,4 +43,23 @@ Deno.test('email hashtags in the body first line join the note', () => {
   assertEquals(uploadsFromEmail({ Subject: 'Fwd: poster https://x.com/p', TextBody: '#poster #swiss\nsent from phone' }),
     [{ url: 'https://x.com/p', note: 'poster https://x.com/p #poster #swiss' }]);
   assertEquals(uploadsFromEmail({ Subject: 'look #lib', TextBody: '#lib\nhttps://x.com/a' }), [{ url: 'https://x.com/a', note: 'look #lib' }]);
+});
+
+Deno.test('a page link finds its share image', () => {
+  assertEquals(pageImage('<head><meta property="og:image" content="/p/vertigo.jpg?w=2000&amp;h=3000"></head>', 'https://example.com/film/1'),
+    'https://example.com/p/vertigo.jpg?w=2000&h=3000');
+  assertEquals(pageImage('<meta content="https://cdn.x/a.png" name="twitter:image">', 'https://x.com/'), 'https://cdn.x/a.png');
+  assertEquals(pageImage('<title>no image</title>', 'https://x.com/'), null);
+});
+
+Deno.test('titles from file names', () => {
+  assertEquals(titleFromFile('saul-bass_vertigo.jpg'), 'saul bass vertigo');
+  assertEquals(titleFromFile('IMG_4021.HEIC'), 'Added to the Design Library');
+  assertEquals(titleFromFile('20261203.png'), 'Added to the Design Library');
+  assertEquals(titleFromFile(null), 'Added to the Design Library');
+});
+
+Deno.test('the library tabs are categories', () => {
+  for (const c of ['graphic', 'illustration', 'film', 'space', 'poster']) assertEquals(isCategory(c), true);
+  assertEquals(isCategory('auto'), false);
 });
