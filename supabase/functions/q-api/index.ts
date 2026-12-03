@@ -589,8 +589,8 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
     }
   }
 
-  // GET /me
-  if (req.method === 'GET' && path[0] === 'me') {
+  // GET /me  (only /me itself: /me/notices and /me/export have their own handlers below)
+  if (req.method === 'GET' && path[0] === 'me' && !path[1]) {
     const [m] = await sql`select user_id, display_name, first_name, last_name, onboarded_at, local_miles, road_trip_miles, share_group_id, tab_order from catch.members where user_id = ${caller.userId}`;
     const { homes } = await homesAndRanges(caller.userId);
     const groups = await sql`select g.id, g.name, gm.role from catch.groups g join catch.group_members gm on gm.group_id = g.id where gm.user_id = ${caller.userId}`;
