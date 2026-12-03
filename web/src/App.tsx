@@ -225,7 +225,7 @@ export default function App() {
     return () => { window.removeEventListener('online', online); window.removeEventListener('q:outbox', count); };
   }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
   // Just-added things wait at the front of the list until Q has read them; when one lands, the list reloads.
-  const pending = usePending(!!session, load, view.kind === 'incoming');
+  const pending = usePending(!!session, load, view.kind === 'incoming', toast);
   useEffect(() => { if (!adding) pending.refresh(); }, [adding]); // eslint-disable-line react-hooks/exhaustive-deps
   const loadFound = useCallback(async () => {
     if (!session || !searchQ) return;

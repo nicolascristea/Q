@@ -733,8 +733,15 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
   // Only whoever sent it, and only once Q has given up on it (error, or nothing found).
   if (req.method === 'POST' && path[0] === 'captures' && UUID.test(path[1] ?? '') && (path[2] === 'retry' || path[2] === 'remove')) {
     write();
-    const [c] = await sql`select id, status, image_path from catch.captures where id = ${path[1]} and owner_id = ${caller.userId}`;
+    const [c] = await sql`select id, status, image_path, owner_id = ${caller.userId} as mine from catch.captures where id = ${path[1]}
+      and (owner_id = ${caller.userId} or id in (select capture_id from catch.capture_senders where user_id = ${caller.userId}))`;
     if (!c) throw new HttpError(404, 'not found');
+    // Someone else sent the same screenshot first: it's theirs, so Remove only takes it out of my list.
+    if (!c.mine) {
+      if (path[2] === 'retry') throw new HttpError(404, 'not found');
+      await sql`delete from catch.capture_senders where capture_id = ${c.id} and user_id = ${caller.userId}`;
+      return { ok: true };
+    }
     if (c.status !== 'error' && c.status !== 'no_items') throw new HttpError(409, 'Q is still reading this');
     if (path[2] === 'retry') {
       if (c.status !== 'error') throw new HttpError(409, 'Q read this and found nothing to keep');

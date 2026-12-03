@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { inputs, type Capture } from '../lib/api';
+import { ConfirmSheet } from './edge/ConfirmSheet';
 import { PendingCard } from './edge/PendingCard';
 
 // What you've sent that Q hasn't filed yet lives on its own page, Incoming, never in the tabs.
@@ -10,6 +11,7 @@ import { PendingCard } from './edge/PendingCard';
 const HIDDEN = 'q.pending.hidden';
 const hidden = (): string[] => { try { return JSON.parse(localStorage.getItem(HIDDEN) ?? '[]'); } catch { return []; } };
 const hide = (id: string) => { try { localStorage.setItem(HIDDEN, JSON.stringify([...hidden(), id].slice(-100))); } catch { /* private window */ } };
+const unhide = (id: string) => { try { localStorage.setItem(HIDDEN, JSON.stringify(hidden().filter((x) => x !== id))); } catch { /* private window */ } };
 
 const DAY = 24 * 3600e3;
 export const reading = (c: Capture) => c.status === 'new' || c.status === 'processing';
@@ -21,7 +23,7 @@ function shown(c: Capture, now: number) {
   return c.status === 'done' || (failed(c) && !hidden().includes(c.id));
 }
 
-export function usePending(active: boolean, onRead: () => void, watching = false) {
+export function usePending(active: boolean, onRead: () => void, watching = false, say?: (text: string) => void) {
   const [captures, setCaptures] = useState<Capture[]>([]);
   const waiting = useRef(0);
   const refresh = useCallback(() => {
@@ -49,7 +51,18 @@ export function usePending(active: boolean, onRead: () => void, watching = false
   }, [refresh]);
 
   const retry = (c: Capture) => inputs.retry(c.id).then(refresh).catch(() => {});
-  const remove = (c: Capture) => { hide(c.id); setCaptures((l) => l.filter((x) => x.id !== c.id)); inputs.remove(c.id).catch(() => {}); };
+  // Gone at once. The server takes it away for good, so it doesn't come back on another phone or browser;
+  // if that fails (offline, say), the card comes back with a note, rather than hiding here and nowhere else.
+  const remove = (c: Capture) => {
+    hide(c.id);
+    setCaptures((l) => l.filter((x) => x.id !== c.id));
+    inputs.remove(c.id).catch((e: Error) => {
+      if (/not found/i.test(e.message)) return; // already gone
+      unhide(c.id);
+      refresh();
+      say?.(navigator.onLine ? "Couldn't remove it. Try again." : "You're offline. Try again when you're back.");
+    });
+  };
   const counts = { reading: captures.filter(reading).length, failed: captures.filter(failed).length };
   return { captures, counts, refresh, retry, remove };
 }
@@ -103,6 +116,14 @@ export function Incoming({ captures, onRetry, onRemove }: {
   // Nothing read for half an hour or more: say so, rather than spin forever without a word.
   const oldest = busy[0] ? now - new Date(busy[0].captured_at).getTime() : 0;
   const slow = oldest > 30 * 60e3;
+  // A card Q couldn't read opens, like any other card, to a sheet that says what happened and lets you take it away.
+  const [open, setOpen] = useState<Capture | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null); };
+    addEventListener('keydown', esc);
+    return () => removeEventListener('keydown', esc);
+  }, [open]);
 
   return (
     <div className="flex flex-col gap-xl">
@@ -139,10 +160,22 @@ export function Incoming({ captures, onRetry, onRemove }: {
               <PendingCard key={c.id} tab="content" source={label(c)} image={c.image_url}
                 state={c.status === 'no_items' ? 'nothing' : 'failed'}
                 note={c.status === 'no_items' ? "Q couldn't find a thing to keep in this." : 'Something went wrong while reading it.'}
-                onRetry={c.status === 'error' ? () => onRetry(c) : undefined} onRemove={() => onRemove(c)} />
+                onRetry={c.status === 'error' ? () => onRetry(c) : undefined} onRemove={() => onRemove(c)} onOpen={() => setOpen(c)} />
             ))}
           </div>
         </section>
+      )}
+
+      {open && (
+        <ConfirmSheet title={open.status === 'no_items' ? 'Nothing found' : "Couldn't read"}
+          actions={[
+            ...(open.status === 'error' ? [{ label: 'Try again', kind: 'secondary' as const, onClick: () => { onRetry(open); setOpen(null); } }] : []),
+            { label: 'Remove from Q', kind: 'primary', onClick: () => { onRemove(open); setOpen(null); } },
+            { label: 'Keep it for now', kind: 'quiet', onClick: () => setOpen(null) },
+          ]}>
+          {open.image_url && <img src={open.image_url} alt="" className="max-h-[40vh] w-full rounded-sm object-contain" />}
+          <p>{label(open)}. {open.status === 'no_items' ? "Q couldn't find a thing to keep in this." : 'Something went wrong while reading it.'}</p>
+        </ConfirmSheet>
       )}
 
       {filed.length > 0 && (
