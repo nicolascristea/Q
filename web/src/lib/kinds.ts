@@ -24,3 +24,26 @@ export const KINDS = [
   { id: 'style', label: 'Style', tab: 'Style' },
   { id: 'other', label: 'Other', tab: 'Articles' },
 ] as const;
+
+// The types each category can have (catch.entities.subtype), the same words the daily run uses and the tab chips filter on.
+// Categories that aren't listed (tips, apps, products, podcasts…) are sorted by topic or not at all, so they have no type to pick.
+// A tutorial video lands in Tips rather than Film & TV.
+const SCREEN = ['drama', 'comedy', 'thriller', 'scifi', 'romance', 'crime', 'animation', 'documentary'];
+const SOUND = ['pop', 'rock', 'electronic', 'hiphop', 'indie', 'classical', 'jazz'];
+export const TYPES: Partial<Record<(typeof KINDS)[number]['id'], string[]>> = {
+  place: ['restaurant', 'cafe', 'bakery', 'bar', 'shop', 'hotel', 'spa', 'museum', 'venue', 'landmark', 'park', 'trail', 'viewpoint', 'town'],
+  event: ['concert', 'festival', 'market', 'exhibition', 'theatre', 'talk', 'class', 'sports'],
+  film: SCREEN,
+  tv: SCREEN,
+  video: ['documentary', 'music_video', 'tutorial'],
+  track: SOUND,
+  album: SOUND,
+  artist: SOUND,
+  book: ['fiction', 'nonfiction', 'biography', 'design'],
+  deal: ['flight', 'product', 'sports'],
+  design: ['branding', 'poster', 'typography', 'illustration', 'photography', 'architecture', 'interior', 'object', 'packaging', 'interface'],
+  recipe: ['mains', 'sides', 'salads', 'sauces', 'breakfast', 'baking', 'desserts', 'drinks', 'preserves'],
+  style: ['fashion', 'beauty', 'interiors'],
+  article: ['ai_work', 'culture', 'design', 'health', 'mind', 'science'],
+};
+export const typesOf = (kind: string): string[] => TYPES[kind as keyof typeof TYPES] ?? [];

@@ -76,7 +76,9 @@ export const api = {
   setStatus: (id: string, status: Item['status']) => call(`/items/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
   remove: (id: string) => call(`/items/${id}/delete`, { method: 'POST', body: '{}' }),
   setLocation: (id: string, lat: number, lng: number) => call<{ ok: true; saved: boolean }>(`/items/${id}/location`, { method: 'POST', body: JSON.stringify({ lat, lng }) }),
-  setKind: (id: string, kind: string) => call<{ kind: string }>(`/items/${id}/kind`, { method: 'POST', body: JSON.stringify({ kind }) }),
+  // subtype: the type within the category (what kind of place). Left out, the type stays as it is; null clears it.
+  setKind: (id: string, kind: string, subtype?: string | null) =>
+    call<{ kind: string; subtype?: string | null }>(`/items/${id}/kind`, { method: 'POST', body: JSON.stringify(subtype === undefined ? { kind } : { kind, subtype }) }),
   setTags: (id: string, tags: string[]) => call<{ tags: string[] }>(`/items/${id}/tags`, { method: 'POST', body: JSON.stringify({ tags }) }),
   save: (id: string) => call(`/items/${id}/save`, { method: 'POST' }),
   share: (id: string, group_id: string, note?: string | null) => call(`/items/${id}/share`, { method: 'POST', body: JSON.stringify({ group_id, note }) }),
