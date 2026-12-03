@@ -20,7 +20,7 @@ import { NoAccess, SignIn } from './components/SignIn';
 import { Invites } from './components/Invites';
 import { ItemCard } from './components/ItemCard';
 import { ItemDetail } from './components/ItemDetail';
-import { PendingCards, usePending } from './components/Pending';
+import { Incoming, IncomingButton, usePending } from './components/Pending';
 import { Banner } from './components/edge/Banner';
 import { ago, flush, keepPile, keptPile, outbox, type Waiting } from './lib/offline';
 import { Profile } from './components/Profile';
@@ -225,7 +225,7 @@ export default function App() {
     return () => { window.removeEventListener('online', online); window.removeEventListener('q:outbox', count); };
   }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
   // Just-added things wait at the front of the list until Q has read them; when one lands, the list reloads.
-  const pending = usePending(!!session, load);
+  const pending = usePending(!!session, load, view.kind === 'incoming');
   useEffect(() => { if (!adding) pending.refresh(); }, [adding]); // eslint-disable-line react-hooks/exhaustive-deps
   const loadFound = useCallback(async () => {
     if (!session || !searchQ) return;
@@ -289,7 +289,6 @@ export default function App() {
   }
   const grid = (items: Item[]) => (
     <div className="grid grid-cols-1 gap-md min-[400px]:grid-cols-2 tablet:grid-cols-3 desktop:grid-cols-4">
-      {tabId && <PendingCards tab={tabId} captures={pending.captures} onRetry={pending.retry} onRemove={pending.remove} />}
       {items.map(card)}
     </div>
   );
@@ -418,7 +417,7 @@ export default function App() {
       {!listing ? (
         // Help, Shared Qs and Account take the whole screen; the × stays in reach as you scroll and goes back to where you were.
         <header className="sticky top-0 z-20 -mx-md -mt-lg flex items-center justify-end bg-[var(--ground)] px-md pt-lg pb-sm tablet:-mx-lg tablet:px-lg desktop:-mx-xl desktop:px-xl">
-          <button onClick={closePage} aria-label={`Close ${view.kind === 'help' ? 'help' : view.kind === 'groups' ? 'shared Qs' : view.kind === 'invites' ? 'invites' : 'account'}`}
+          <button onClick={closePage} aria-label={`Close ${view.kind === 'help' ? 'help' : view.kind === 'groups' ? 'shared Qs' : view.kind === 'invites' ? 'invites' : view.kind === 'incoming' ? 'incoming' : 'account'}`}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--panel)]">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
           </button>
@@ -426,7 +425,10 @@ export default function App() {
       ) : (
         // Help on the left, the Q in the middle (home), Shared Qs and you on the right.
         <header className="grid grid-cols-[1fr_auto_1fr] items-center">
-          <span className="justify-self-start"><HelpButton onClick={() => goPage({ kind: 'help' })} current={false} /></span>
+          <span className="flex items-center gap-xs justify-self-start">
+            <HelpButton onClick={() => goPage({ kind: 'help' })} current={false} />
+            <IncomingButton reading={pending.counts.reading} onClick={() => goPage({ kind: 'incoming' })} />
+          </span>
           <button onClick={() => goTab(tabs[0].id)} className="leading-none" aria-label="Q home"><Logo size={36} /></button>
           <span className="flex items-center gap-xs justify-self-end">
             <GroupsButton onClick={() => goPage({ kind: 'groups' })} current={false} />
@@ -536,8 +538,9 @@ export default function App() {
           onInvites={me?.admin ? () => goPage({ kind: 'invites' }) : undefined} />}
         {view.kind === 'help' && <Help libraryOwner={!!me?.admin} />}
         {view.kind === 'invites' && <Invites />}
+        {view.kind === 'incoming' && <Incoming captures={pending.captures} onRetry={pending.retry} onRemove={pending.remove} />}
         {view.kind === 'tab' && data && !loading && (
-          items.length === 0 && pending.captures.length === 0
+          items.length === 0
             ? (data.items.some((i) => i.status === 'to_do')
               ? <Message tab={view.tab} seed="filtered" title="Nothing matches these filters"
                   action={<button onClick={showEverything} className={ghost}>Show everything</button>}>
