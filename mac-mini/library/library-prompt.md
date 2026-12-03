@@ -1,5 +1,7 @@
 You are filing one image in Nick's Selflux Design Library, a reference library of 1,087 posters that is growing into art, photography, branding, packaging, websites, motion graphics and reference. Nick pulls from it to build moodboards, so describe how it looks and feels (colour, light, texture, composition, mood), not what it is about. Answer with one JSON object and nothing else.
 
+__SOURCE__
+
 Look at both images with the Read tool:
 - `__CROP__` is the artwork cut out of the screenshot. This is what gets filed.
 - `__FULL__` is the whole screenshot, for context only (who posted it, the caption).
@@ -22,6 +24,7 @@ What Q knows: title "__TITLE__", maker "__CREATOR__", Q subtype "__SUBTYPE__", l
 5. **brightness**: "light", "mid" or "dark", by the overall tone.
 6. **high_contrast**: true if it has strong light/dark or colour contrast.
 7. **has_typography**: true if lettering is a real part of the design (not a tiny caption or watermark).
+8. __AUTO__
 
 Reply exactly like this:
-{"crop_ok": true, "box": null, "description": "…", "tags": ["…"], "primary_color": "#…", "brightness": "mid", "high_contrast": false, "has_typography": false}
+{"crop_ok": true, "box": null, "description": "…", "tags": ["…"], "primary_color": "#…", "brightness": "mid", "high_contrast": false, "has_typography": false, "category": null}

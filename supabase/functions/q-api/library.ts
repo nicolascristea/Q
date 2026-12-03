@@ -2,13 +2,37 @@
 // Q queues the move (entities.details.library); the Mac mini's library step looks at the image, writes the
 // description and tags, makes the thumbnail, and hands them back to POST /library/:id/done, which files it.
 
-export const LIBRARY_CATEGORIES = ['poster', 'art', 'website', 'motion-graphics', 'photo', 'reference'] as const;
+// The first six are what Q's Move sheet offers. The library's own tabs (SelfluxWebsite design-library/taxonomy.js)
+// add graphic, illustration, film and space, which its Add sheet can file under directly.
+export const LIBRARY_CATEGORIES = ['poster', 'art', 'website', 'motion-graphics', 'photo', 'reference',
+  'graphic', 'illustration', 'film', 'space'] as const;
 export type LibraryCategory = typeof LIBRARY_CATEGORIES[number];
 
 // Folders in the DesignReferences bucket, beside the existing Posters/original and Posters/thumbnails.
 export const LIBRARY_FOLDERS: Record<LibraryCategory, string> = {
   poster: 'Posters', art: 'Art', website: 'Website', 'motion-graphics': 'MotionGraphics', photo: 'Photo', reference: 'Reference',
+  graphic: 'Graphic', illustration: 'Illustration', film: 'Film', space: 'Space',
 };
+
+// The picture a web page puts forward for sharing (og:image, then twitter:image), made absolute.
+export function pageImage(html: string, base: string): string | null {
+  const head = html.slice(0, 200_000);
+  for (const key of ['og:image:secure_url', 'og:image', 'twitter:image', 'twitter:image:src']) {
+    const k = key.replace(/[:]/g, '\\:');
+    const m = head.match(new RegExp(`<meta[^>]+(?:property|name)=["']${k}["'][^>]*content=["']([^"']+)["']`, 'i'))
+      ?? head.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["']${k}["']`, 'i'));
+    if (m) {
+      try { return new URL(m[1].replace(/&amp;/g, '&'), base).href; } catch { /* try the next one */ }
+    }
+  }
+  return null;
+}
+
+// A title for a piece added straight to the library, from its file name: "saul-bass_vertigo.jpg" -> "saul bass vertigo".
+export function titleFromFile(name: string | null | undefined): string {
+  const t = String(name ?? '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return !t || /^(img|image|screenshot|photo|dsc|pxl)[ 0-9]*$/i.test(t) || /^[0-9 ]+$/.test(t) ? 'Added to the Design Library' : t.slice(0, 200);
+}
 
 // Email and note shortcuts. #lib lets Q pick; the others pick the category; #q keeps it in Q.
 export const LIBRARY_HASHTAGS: Record<string, LibraryCategory | 'auto' | 'keep'> = {
