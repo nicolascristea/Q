@@ -4,6 +4,7 @@ import { TABS, countOf, type TabId } from '../lib/tabs';
 import { Logo } from '../components/Logo';
 import { Avatar, GroupsButton, HelpButton } from '../components/TopBarIcons';
 import { BottomNav } from '../components/BottomNav';
+import { IncomingButton } from '../components/Pending';
 import { Pattern } from '../components/Pattern';
 import { OnImage } from '../components/ItemCard';
 
@@ -28,10 +29,10 @@ export function Page({ page, children, list = true }: { page: string; children: 
   );
 }
 
-export function TopBar({ groups = false, help = false }: { groups?: boolean; help?: boolean }) {
+export function TopBar({ groups = false, help = false, incoming }: { groups?: boolean; help?: boolean; incoming?: [number, number] }) {
   return (
     <header className="grid grid-cols-[1fr_auto_1fr] items-center">
-      <span className="justify-self-start"><HelpButton onClick={noop} current={help} /></span>
+      <span className="flex items-center gap-xs justify-self-start"><HelpButton onClick={noop} current={help} />{incoming && <IncomingButton reading={incoming[0]} onClick={noop} />}</span>
       <span className="leading-none"><Logo size={36} /></span>
       <span className="flex items-center gap-xs justify-self-end">
         <GroupsButton onClick={noop} current={groups} />
@@ -87,10 +88,10 @@ export function Showing({ n, tab, from = '3 Qs' }: { n: number; tab: TabId; from
 }
 
 // The sticky list header: top bar, tabs, the filter pill and the Showing line.
-export function ListHead({ tab, n, pills, below }: { tab: TabId; n: number; pills?: ReactNode; below?: ReactNode }) {
+export function ListHead({ tab, n, pills, below, incoming }: { tab: TabId; n: number; pills?: ReactNode; below?: ReactNode; incoming?: [number, number] }) {
   return (
     <>
-      <div className="flex flex-col gap-lg"><TopBar /><Tabs active={tab} /></div>
+      <div className="flex flex-col gap-lg"><TopBar incoming={incoming} /><Tabs active={tab} /></div>
       <div className="flex flex-col gap-xl">
         <div className="flex flex-wrap items-center gap-sm py-md">{pills ?? <Pills />}</div>
         <div className="flex flex-col gap-sm">

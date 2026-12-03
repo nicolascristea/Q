@@ -125,8 +125,8 @@ export type AccessRequest = { id: string; email: string; created_at: string };
 export const admin = {
   invites: () => call<{ invites: Invite[]; requests: AccessRequest[]; groups: { id: string; name: string }[]; email_ready: boolean }>('/admin/invites'),
   invite: (p: { email: string; name?: string; note?: string; group_id?: string | null }) =>
-    call<{ invite: Invite; sent: boolean }>('/admin/invites', { method: 'POST', body: JSON.stringify(p) }),
-  resend: (id: string) => call<{ invite: Invite; sent: boolean }>(`/admin/invites/${id}/resend`, { method: 'POST', body: '{}' }),
+    call<{ invite: Invite; sent: boolean; send_error?: string }>('/admin/invites', { method: 'POST', body: JSON.stringify(p) }),
+  resend: (id: string) => call<{ invite: Invite; sent: boolean; send_error?: string }>(`/admin/invites/${id}/resend`, { method: 'POST', body: '{}' }),
   cancel: (id: string) => call(`/admin/invites/${id}/cancel`, { method: 'POST', body: '{}' }),
   dismiss: (id: string) => call(`/admin/requests/${id}/dismiss`, { method: 'POST', body: '{}' }),
 };

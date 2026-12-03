@@ -733,8 +733,15 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
   // Only whoever sent it, and only once Q has given up on it (error, or nothing found).
   if (req.method === 'POST' && path[0] === 'captures' && UUID.test(path[1] ?? '') && (path[2] === 'retry' || path[2] === 'remove')) {
     write();
-    const [c] = await sql`select id, status, image_path from catch.captures where id = ${path[1]} and owner_id = ${caller.userId}`;
+    const [c] = await sql`select id, status, image_path, owner_id = ${caller.userId} as mine from catch.captures where id = ${path[1]}
+      and (owner_id = ${caller.userId} or id in (select capture_id from catch.capture_senders where user_id = ${caller.userId}))`;
     if (!c) throw new HttpError(404, 'not found');
+    // Someone else sent the same screenshot first: it's theirs, so Remove only takes it out of my list.
+    if (!c.mine) {
+      if (path[2] === 'retry') throw new HttpError(404, 'not found');
+      await sql`delete from catch.capture_senders where capture_id = ${c.id} and user_id = ${caller.userId}`;
+      return { ok: true };
+    }
     if (c.status !== 'error' && c.status !== 'no_items') throw new HttpError(409, 'Q is still reading this');
     if (path[2] === 'retry') {
       if (c.status !== 'error') throw new HttpError(409, 'Q read this and found nothing to keep');
@@ -1032,8 +1039,18 @@ async function adminRoute(req: Request, caller: Caller, path: string[], body: an
   const [me] = await sql`select coalesce(first_name, display_name) as name from catch.members where user_id = ${caller.userId}`;
   const from = me?.name || 'A friend';
   // deno-lint-ignore no-explicit-any
-  const mail = async (inv: any) =>
-    await sendInvite(inv.email, caller.email, inviteEmail({ from, to: inv.email, name: inv.name, note: inv.note, key: inv.key, link: inviteLink(origin, inv.key), expires: new Date(inv.expires_at) }));
+  // The key is made either way. If Postmark turns the email down, say why so the page can offer the link instead.
+  const mail = async (inv: any): Promise<{ sent: boolean; send_error?: string }> => {
+    try {
+      return { sent: await sendInvite(inv.email, caller.email, inviteEmail({ from, to: inv.email, name: inv.name, note: inv.note, key: inv.key, link: inviteLink(origin, inv.key), expires: new Date(inv.expires_at) })) };
+    } catch (e) {
+      const why = String((e as Error).message ?? e);
+      console.error(`admin/invites: send failed: ${why}`);
+      return { sent: false, send_error: /pending approval/i.test(why)
+        ? `Postmark can only send to selflux.com addresses until your Postmark account is approved.`
+        : `The email didn't go out (${why.replace(/^couldn't send the email \((.*)\)$/, '$1')}).` };
+    }
+  };
   const shape = (i: Record<string, unknown>) => ({ ...i, key: showKey(String(i.key)), link: inviteLink(origin, String(i.key)) });
 
   if (req.method === 'GET' && path[1] === 'invites') {
@@ -1069,9 +1086,9 @@ async function adminRoute(req: Request, caller: Caller, path: string[], body: an
       values (${newKey()}, ${email}, ${name}, ${note}, ${groupId}, ${caller.userId}, now() + make_interval(days => ${INVITE_DAYS}))
       returning id, key, email, name, note, expires_at`;
     await sql`update catch.access_requests set handled_at = now() where lower(email) = ${email} and handled_at is null`;
-    const sent = await mail(inv);
-    if (sent) await sql`update catch.access_invites set sent_at = now() where id = ${inv.id}`;
-    return { invite: shape(inv), sent };
+    const r = await mail(inv);
+    if (r.sent) await sql`update catch.access_invites set sent_at = now() where id = ${inv.id}`;
+    return { invite: shape(inv), ...r };
   }
 
   if (path[1] === 'invites' && UUID.test(path[2] ?? '')) {
@@ -1087,9 +1104,9 @@ async function adminRoute(req: Request, caller: Caller, path: string[], body: an
       // Resending gives the key another 30 days.
       const [fresh] = await sql`update catch.access_invites set expires_at = now() + make_interval(days => ${INVITE_DAYS})
                                 where id = ${inv.id} returning id, key, email, name, note, expires_at`;
-      const sent = await mail(fresh);
-      if (sent) await sql`update catch.access_invites set sent_at = now() where id = ${inv.id}`;
-      return { invite: shape(fresh), sent };
+      const r = await mail(fresh);
+      if (r.sent) await sql`update catch.access_invites set sent_at = now() where id = ${inv.id}`;
+      return { invite: shape(fresh), ...r };
     }
   }
 
