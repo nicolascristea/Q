@@ -7,7 +7,7 @@ import { facetLabel } from '../lib/queue';
 import { Pattern } from './Pattern';
 import { Message, Skeleton, ghost, solid, tick } from './ui';
 import { Popover } from './Popover';
-import { loadServices, mediaLinks } from '../lib/services';
+import { loadServices, mediaLinks, ownLinks } from '../lib/services';
 import { ConfirmSheet } from './edge/ConfirmSheet';
 import { QMark } from './Logo';
 import type { ToastAction } from './ui';
@@ -88,7 +88,7 @@ export function ItemDetail({ id, onClose, onChanged, onUndoable, libraryOwner = 
   // Every way out of Q in one place: the thing's own links, then where to watch, listen or read it.
   const media = useMemo(() => (item ? mediaLinks(item, loadServices()) : null), [item]);
   const links = item ? [
-    ...Object.entries({ ...(item.url ? { open: item.url } : {}), ...item.links }).map(([k, href]) => ({ label: linkLabel(k), href })),
+    ...ownLinks(item),
     ...(media?.links ?? []),
   ] : [];
   const byline = item ? [item.creator, item.year, item.price_text].filter(Boolean).join(' · ') : '';
@@ -389,7 +389,3 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function linkLabel(k: string): string {
-  if (k === 'open') return 'Website';
-  return k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' ');
-}

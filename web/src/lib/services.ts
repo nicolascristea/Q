@@ -37,7 +37,58 @@ export const MUSIC_SERVICES: { id: string; label: string; url: Builder }[] = [
   { id: 'tidal', label: 'Tidal', url: (q) => `https://tidal.com/search?q=${enc(q)}` },
   { id: 'apple', label: 'Apple Music', url: (q, c) => `https://music.apple.com/${c}/search?term=${enc(q)}` },
   { id: 'ytmusic', label: 'YouTube Music', url: (q) => `https://music.youtube.com/search?q=${enc(q)}` },
+  // Where DJ sets, radio shows and tracks that aren't on the big services usually live.
+  { id: 'soundcloud', label: 'SoundCloud', url: (q) => `https://soundcloud.com/search?q=${enc(q)}` },
+  { id: 'mixcloud', label: 'Mixcloud', url: (q) => `https://www.mixcloud.com/search/?q=${enc(q)}` },
 ];
+
+// Services Q knows by address, so a pasted or looked-up link shows the service's name instead of "Website".
+// The key is the name the lookup step uses in an item's links (links.soundcloud, links.apple_music…).
+const KNOWN_HOSTS: { key: string; label: string; host: RegExp }[] = [
+  { key: 'soundcloud', label: 'SoundCloud', host: /^(www\.|m\.|on\.)?soundcloud\.com$|^snd\.sc$/ },
+  { key: 'mixcloud', label: 'Mixcloud', host: /^(www\.|m\.)?mixcloud\.com$/ },
+  { key: 'spotify', label: 'Spotify', host: /^open\.spotify\.com$|^spotify\.link$/ },
+  { key: 'apple_music', label: 'Apple Music', host: /^(geo\.)?music\.apple\.com$/ },
+  { key: 'tidal', label: 'Tidal', host: /^(listen\.)?tidal\.com$/ },
+  { key: 'ytmusic', label: 'YouTube Music', host: /^music\.youtube\.com$/ },
+  { key: 'bandcamp', label: 'Bandcamp', host: /^([a-z0-9-]+\.)?bandcamp\.com$/ },
+  { key: 'youtube', label: 'YouTube', host: /^(www\.|m\.)?youtube\.com$|^youtu\.be$/ },
+];
+// The search services above use different ids for the same thing as the lookup step's link names.
+const SAME_SERVICE: Record<string, string> = { apple: 'apple_music' };
+
+// Which known service an address belongs to, or null. Only https and http links count.
+export function serviceOf(href: string | null | undefined): { key: string; label: string } | null {
+  try {
+    const u = new URL(href ?? '');
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    const host = u.hostname.toLowerCase();
+    const s = KNOWN_HOSTS.find((k) => k.host.test(host));
+    return s ? { key: s.key, label: s.label } : null;
+  } catch { return null; }
+}
+
+// The label for one of an item's own links: its service when Q knows the address, else a tidy version of its key.
+export function linkLabel(key: string, href: string): string {
+  const s = serviceOf(href);
+  if (s) return s.label;
+  const named = KNOWN_HOSTS.find((k) => k.key === key);
+  if (named) return named.label;
+  if (key === 'open') return 'Website';
+  return key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' ');
+}
+
+// The item's own address and stored links, labelled, with repeats of the same address dropped.
+export function ownLinks(item: Pick<Item, 'url' | 'links'>): MediaLink[] {
+  const seen = new Set<string>();
+  const out: MediaLink[] = [];
+  for (const [k, href] of Object.entries({ ...(item.url ? { open: item.url } : {}), ...(item.links ?? {}) })) {
+    if (!href || seen.has(href)) continue;
+    seen.add(href);
+    out.push({ label: linkLabel(k, href), href });
+  }
+  return out;
+}
 
 export const DEFAULT_SERVICES: ServicePrefs = { country: 'us', video: ['netflix', 'prime'], music: ['spotify'], library: '', audible: true, amazon: true };
 const KEY = 'q.services';
@@ -60,7 +111,7 @@ const clean = (s: string | null | undefined) => (s ?? '').trim();
 // Library keys are a single word like "sfpl"; anything else would build a broken address.
 export const validLibrary = (key: string) => /^[a-z0-9][a-z0-9-]{0,40}$/i.test(key.trim());
 
-export function mediaLinks(item: Pick<Item, 'kind' | 'title' | 'creator' | 'year' | 'imdb_id' | 'openlibrary_work_id'>, p: ServicePrefs): MediaSection | null {
+export function mediaLinks(item: Pick<Item, 'kind' | 'title' | 'creator' | 'year' | 'imdb_id' | 'openlibrary_work_id' | 'url' | 'links'>, p: ServicePrefs): MediaSection | null {
   const title = clean(item.title);
   if (!title) return null;
   const by = clean(item.creator);
@@ -78,8 +129,13 @@ export function mediaLinks(item: Pick<Item, 'kind' | 'title' | 'creator' | 'year
   }
 
   if (['track', 'album', 'artist', 'podcast'].includes(item.kind)) {
-    const q = item.kind === 'artist' || !by ? title : `${title} ${by}`;
-    return { title: 'Listen', links: MUSIC_SERVICES.filter((s) => p.music.includes(s.id)).map((s) => ({ label: s.label, href: s.url(q, country) })) };
+    const q = item.kind === 'artist' || !by || title.toLowerCase().includes(by.toLowerCase()) ? title : `${title} ${by}`;
+    // Skip a search on a service the item already links to directly (a pasted SoundCloud set, a looked-up Apple Music page).
+    const direct = new Set(ownLinks(item).map((l) => serviceOf(l.href)?.key).filter(Boolean));
+    const chosen = MUSIC_SERVICES.filter((s) => p.music.includes(s.id) && !direct.has(SAME_SERVICE[s.id] ?? s.id));
+    // Nothing points anywhere to play it yet (often a DJ set or a radio show), so also look where those usually live.
+    const fallback = direct.size === 0 ? MUSIC_SERVICES.filter((s) => (s.id === 'soundcloud' || s.id === 'mixcloud') && !p.music.includes(s.id)) : [];
+    return { title: 'Listen', links: [...chosen, ...fallback].map((s) => ({ label: s.label, href: s.url(q, country) })) };
   }
 
   if (item.kind === 'book') {
