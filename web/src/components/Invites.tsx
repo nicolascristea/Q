@@ -40,10 +40,10 @@ export function Invites() {
       const copied = await copy(r.invite.link);
       setMsg(r.sent
         ? `Sent to ${r.invite.email}.${copied ? ' The link is copied too, if you\'d rather text it.' : ''}`
-        : `Made a key for ${r.invite.email}, but Q can't send email yet.${copied ? ' The link is copied, so send it yourself.' : ''}`);
+        : `Made a key for ${r.invite.email}, but ${r.send_error ?? 'Q can\'t send email yet.'}${copied ? ' The link is copied, so send it yourself.' : ' Tap the invite below to copy its link and send it yourself.'}`);
       setForm({ email: '', name: '', note: '', group_id: form.group_id });
       await load();
-    } catch (err) { setMsg((err as Error).message); }
+    } catch (err) { setMsg((err as Error).message); await load(); }
     setBusy(false);
   }
 
@@ -120,7 +120,7 @@ export function Invites() {
                   {isOpen && (
                     <div className="flex flex-wrap gap-lg px-lg pb-md">
                       <button className={rowAction} onClick={async () => toast(await copy(i.link) ? 'Link copied' : i.link)}>Copy link</button>
-                      <button className={rowAction} onClick={() => act(() => admin.resend(i.id).then((r) => { if (!r.sent) throw new Error('Q can\'t send email yet. Copy the link instead.'); }), `Sent again to ${i.email}`)}>
+                      <button className={rowAction} onClick={() => act(() => admin.resend(i.id).then((r) => { if (!r.sent) throw new Error(`${r.send_error ?? 'Q can\'t send email yet.'} Copy the link instead.`); }), `Sent again to ${i.email}`)}>
                         {new Date(i.expires_at) < new Date() ? 'Send again' : 'Resend'}
                       </button>
                       <button className={rowAction} onClick={() => (confirming === i.id ? act(() => admin.cancel(i.id), 'Invite cancelled') : setConfirming(i.id))}>
