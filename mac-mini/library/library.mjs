@@ -19,6 +19,9 @@ const env = readEnv(join(homedir(), '.catch', 'env'));
 const TOKEN = (process.env.Q_LIBRARY_TOKEN ?? env.Q_LIBRARY_TOKEN ?? '').trim();
 const LIMIT = Number(process.argv[2] ?? 10) || 10;
 const THUMB_WIDTH = 400;
+// launchd starts with a bare environment, so hand Claude the long-lived sign-in from ~/.catch/env
+// (CLAUDE_CODE_OAUTH_TOKEN, set up for the catch runs) instead of relying on the interactive login.
+const claudeEnv = { ...process.env, ...(env.CLAUDE_CODE_OAUTH_TOKEN ? { CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN.trim() } : {}) };
 
 function readEnv(path) {
   if (!existsSync(path)) return {};
@@ -124,7 +127,7 @@ function describe(dir, item, cropFile, fullFile, hint) {
       ? 'The category is "auto": pick one and return it as **category**: graphic (posters, branding, packaging, editorial, type), illustration, art, photo, film (stills), website, motion-graphics or space (architecture, interiors). Use reference only if none fits.'
       : 'Return **category**: null.');
   const r = spawnSync('claude', ['-p', prompt, '--permission-mode', 'dontAsk', '--allowedTools', 'Read'],
-    { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 240_000 });
+    { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 240_000, env: claudeEnv });
   const text = `${r.stdout ?? ''}`;
   const json = text.match(/\{[\s\S]*\}/g)?.pop();
   if (!json) throw new Error(`no answer from Claude: ${(r.stderr || text).slice(0, 300)}`);
