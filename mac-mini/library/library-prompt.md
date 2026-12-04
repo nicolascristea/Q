@@ -19,7 +19,7 @@ What Q knows: title "__TITLE__", maker "__CREATOR__", Q subtype "__SUBTYPE__", l
    - technique: typographic, geometric, photographic, illustration, collage, halftone, 3d, isometric, pixel, op-art, gestural
    - motif: grid, pattern, circles, dots, lines, stripes, diagonal, triangles, squares, curves, figure, architectural, landscape, numeral
    - mood and light (for photos, spaces and film stills especially): warm, cool, muted, saturated, soft-light, hard-light, golden-hour, night, misty, airy, intimate, serene, cinematic, textured, grainy
-   Add the extra tags Nick asked for. For anything that is not a poster, add the kind of thing as a tag too (branding, packaging, interior, architecture, film-still, typeface, interface, digital-art).
+   Add the extra tags Nick asked for. For anything that is not a poster, add the kind of thing as a tag too (branding, packaging, interior, architecture, film-still, typeface, interface, digital-art). Use digital-art only for work made on a computer; a photo of a painting, print, poster or sculpture is not digital-art.
 4. **primary_color**: the one colour that dominates the image, as a hex code like "#d05d49".
 5. **brightness**: "light", "mid" or "dark", by the overall tone.
 6. **high_contrast**: true if it has strong light/dark or colour contrast.
