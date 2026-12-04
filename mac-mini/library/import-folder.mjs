@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Adds a folder of images to the Design Library (Mac mini), the same way as import-album.mjs:
-// sends them 20 at a time to q-api POST /library/add, then runs the library step (run-library.sh) so Claude
+// sends them 10 at a time (20 at once can go over the edge function's memory limit) to q-api POST /library/add, then runs the library step (run-library.sh) so Claude
 // describes, tags and files each chunk. q-api already skips pictures that are byte-for-byte in the library.
 // Re-runnable: what it sent is remembered in ~/catch/library/folders/<folder name>.json.
 //
@@ -99,7 +99,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const key = relative(FOLDER, f);
     try { chunk.push({ key, path: prepare(f, tmp) }); sent++; }
     catch (e) { state.files[key] = { status: 'rejected', error: `could not convert: ${e.message.slice(0, 80)}` }; continue; }
-    if (chunk.length === 20) await flush();
+    if (chunk.length === 10) await flush();
   }
   await flush();
   save();
