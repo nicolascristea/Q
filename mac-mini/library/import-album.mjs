@@ -116,9 +116,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   save();
   log(`${todo.length} not yet sent`);
 
+  // Only photos already sent count as seen: a dry run leaves hashes on photos it didn't send.
   // Download in groups of 25 (webasseturls takes a list of guids and answers with signed links per checksum).
-  const seenHashes = Object.entries(state.photos).filter(([, s]) => s.hash && !s.status?.startsWith('held')).map(([g, s]) => [g, s.hash]);
-  const seenChecksums = new Map(Object.entries(state.photos).filter(([, s]) => s.checksum && !s.status?.startsWith('held')).map(([g, s]) => [s.checksum, g]));
+  const seenHashes = Object.entries(state.photos).filter(([, s]) => s.hash && s.status === 'queued').map(([g, s]) => [g, s.hash]);
+  const seenChecksums = new Map(Object.entries(state.photos).filter(([, s]) => s.checksum && s.status === 'queued').map(([g, s]) => [s.checksum, g]));
   let sent = 0, chunk = [];
   const flush = async () => {
     if (!chunk.length) return;
