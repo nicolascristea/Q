@@ -12,7 +12,7 @@ import postgres from 'npm:postgres@3.4.5';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import { clusterTrips, DEFAULT_RANGES, type Home, placeEntity, type Ranges, TABS } from './tabs.ts';
 import { adminIds, INVITE_DAYS, inviteEmail, inviteLink, newKey, normalizeKey, sendInvite, showKey } from './invites.ts';
-import { cleanTags, guessCategory, imageSize, isCategory, LIBRARY_CATEGORIES, LIBRARY_FOLDERS, orientation, pageImage, titleFromFile } from './library.ts';
+import { cleanTags, guessCategory, imageSize, isCategory, LIBRARY_CATEGORIES, LIBRARY_FOLDERS, libraryObjectPath, orientation, pageImage, titleFromFile } from './library.ts';
 import { BACKLOG_LIMIT, backlogLeft, IMAGE_TYPES, imageType, ingest, remainingToday, senderEmail, senderLooksForged, uploadsFromEmail, uploadsFromForm } from './inputs.ts';
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3 });
@@ -161,7 +161,7 @@ async function visibleItems(userId: string, opts: { status?: string | null; tag?
       -- Things you moved to the Design Library leave your lists; Activity lists them under status 'library'.
       and (${id}::uuid is not null
            or (coalesce(e.details->'library'->>'by', '') = ${userId}::text
-               and e.details->'library'->>'status' in ('queued', 'done')) = (${status}::text is not distinct from 'library'))
+               and e.details->'library'->>'status' in ('queued', 'done', 'removed')) = (${status}::text is not distinct from 'library'))
       -- The To do list keeps your done items too (shown at the bottom); Done and Skipped show only those.
       and (${status}::text is null or ${status}::text = 'library' or vis.list_status = ${status}::text
            or (${status}::text = 'to_do' and vis.list_status = 'done'))
@@ -449,6 +449,38 @@ async function addToLibrary(userId: string, form: FormData) {
   return { results, queued: results.filter((r) => r.status === 'queued').length };
 }
 
+// Deletes pieces from public.design_library. Moodboards lose them; photo edits and sketchbook posts keep their own
+// images (their source_id goes null). The Q item a piece came from is marked 'removed' (not put back in anyone's
+// lists), so adding the same image again works. Images go from the bucket last, and only those no other row uses.
+async function deleteFromLibrary(ids: string[]) {
+  const rows = await sql.begin(async (tx) => {
+    const gone = await tx`delete from public.design_library where id = any(${ids}::uuid[]) returning id, original_url, thumbnail_url`;
+    if (gone.length === 0) return gone;
+    const goneIds = gone.map((r) => r.id);
+    await tx`update public.moodboards set item_ids = array(select x from unnest(item_ids) x where x <> all(${goneIds}::uuid[]))
+             where item_ids && ${goneIds}::uuid[]`;
+    await tx`update catch.entities set design_library_id = null,
+               details = jsonb_set(details, '{library}', (details->'library') || jsonb_build_object('status', 'removed', 'removed_at', now())),
+               updated_at = now()
+             where design_library_id = any(${goneIds}::uuid[])`;
+    return gone;
+  });
+  const urls = [...new Set(rows.flatMap((r) => [r.original_url, r.thumbnail_url]).filter(Boolean))] as string[];
+  const stillUsed = urls.length
+    ? new Set((await sql`select original_url as u from public.design_library where original_url = any(${urls})
+                         union select thumbnail_url from public.design_library where thumbnail_url = any(${urls})`).map((r) => r.u))
+    : new Set();
+  const paths = urls.filter((u) => !stillUsed.has(u)).map(libraryObjectPath).filter((p): p is string => !!p);
+  let imagesRemoved = 0;
+  if (paths.length) {
+    const { data, error } = await admin.storage.from('DesignReferences').remove(paths);
+    if (error) console.error(`library delete: images not removed: ${error.message}`);
+    imagesRemoved = data?.length ?? 0;
+  }
+  console.log(`library delete: ${rows.length} of ${ids.length} pieces, ${imagesRemoved} images`);
+  return { deleted: rows.map((r) => r.id), images_removed: imagesRemoved };
+}
+
 function json(req: Request, body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...cors(req) } });
 }
@@ -504,6 +536,15 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
     if (req.method === 'POST' && path[1] === 'add' && !path[2]) {
       write();
       return await addToLibrary(caller.userId, await req.formData());
+    }
+    // POST /library/delete {ids: uuid[]}  — the Design Library's Delete (photo details, or many from Select).
+    // Removes the rows, their images in the DesignReferences bucket and their places in moodboards.
+    if (req.method === 'POST' && path[1] === 'delete' && !path[2]) {
+      write();
+      const body = await req.json().catch(() => ({}));
+      const ids = [...new Set(Array.isArray(body.ids) ? body.ids.map(String) : [])] as string[];
+      if (ids.length === 0 || ids.length > 100 || !ids.every((id) => UUID.test(id))) throw new HttpError(400, 'send ids: 1 to 100 piece ids');
+      return await deleteFromLibrary(ids);
     }
     // GET /library/waiting  — how many added pieces the library step hasn't filed yet.
     if (req.method === 'GET' && path[1] === 'waiting') {

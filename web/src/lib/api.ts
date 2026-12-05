@@ -16,7 +16,7 @@ export const LIBRARY_CATEGORIES = [
   { id: 'motion-graphics', label: 'Motion' }, { id: 'photo', label: 'Photo' }, { id: 'reference', label: 'Reference' },
 ] as const;
 export type LibraryCategory = typeof LIBRARY_CATEGORIES[number]['id'];
-export type LibraryEntry = { status: 'queued' | 'done' | 'suggested'; category: LibraryCategory; by?: string; at?: string; via?: string };
+export type LibraryEntry = { status: 'queued' | 'done' | 'suggested' | 'removed'; category: LibraryCategory; by?: string; at?: string; via?: string };
 // Q's first guess at the library category, from how the catch was filed (same table as q-api's library.ts).
 export function guessCategory(item: Item): LibraryCategory {
   const s = (item.subtype ?? '').toLowerCase();
