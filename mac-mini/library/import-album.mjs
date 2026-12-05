@@ -158,10 +158,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         sips('-s', 'format', 'jpeg', '-s', 'formatOptions', '92', raw, '--out', file);
       }
       Object.assign(s, { checksum: d.checksum, width: Number(d.width), height: Number(d.height) });
-      if (seenChecksums.has(d.checksum)) { s.status = 'held-copy'; s.same_as = state.photos[seenChecksums.get(d.checksum)].n; continue; }
+      if (seenChecksums.has(d.checksum)) { s.status = 'held-copy'; s.same_as = seenChecksums.get(d.checksum); continue; }
       s.hash = dhash(file, join(cache, 'h.bmp'));
       const near = FLAT(s.hash) ? null : seenHashes.find(([, h]) => !FLAT(h) && hamming(h, s.hash) <= NEAR);
-      if (near) { s.status = 'held-near-copy'; s.same_as = state.photos[near[0]].n; continue; }
+      if (near) { s.status = 'held-near-copy'; s.same_as = near[0]; continue; }
       seenHashes.push([p.photoGuid, s.hash]); seenChecksums.set(d.checksum, p.photoGuid);
       if (DRY) { s.status = undefined; continue; }
       chunk.push({ guid: p.photoGuid, file }); sent++;
@@ -172,10 +172,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!DRY) await flush();
   save();
 
+  // same_as holds the other photo's guid: positions shift as the album grows.
   // Report: what was held back, for Nick to look at.
   const held = Object.entries(state.photos).filter(([, s]) => s.status?.startsWith('held') || s.status === 'error')
     .sort(([, a], [, b]) => a.n - b.n);
-  const tsv = ['n\tstatus\tsame_as\tguid\tdate\terror', ...held.map(([g, s]) => [s.n, s.status, s.same_as ?? '', g, s.date ?? '', s.error ?? ''].join('\t'))];
+  const tsv = ['n\tstatus\tsame_as\tguid\tdate\terror', ...held.map(([g, s]) => [s.n, s.status, state.photos[s.same_as]?.n ?? s.same_as ?? '', g, s.date ?? '', s.error ?? ''].join('\t'))];
   writeFileSync(join(root, `${album.slice(0, 12)}-held.tsv`), tsv.join('\n') + '\n');
   const counts = {};
   for (const s of Object.values(state.photos)) counts[s.status ?? (DRY ? 'checked' : 'not sent')] = (counts[s.status ?? (DRY ? 'checked' : 'not sent')] ?? 0) + 1;
