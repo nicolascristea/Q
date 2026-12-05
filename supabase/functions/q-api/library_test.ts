@@ -63,3 +63,14 @@ Deno.test('the library tabs are categories', () => {
   for (const c of ['graphic', 'illustration', 'film', 'space', 'poster']) assertEquals(isCategory(c), true);
   assertEquals(isCategory('auto'), false);
 });
+
+Deno.test('library image paths come only from the DesignReferences bucket', async () => {
+  const { libraryObjectPath } = await import('./library.ts');
+  const base = 'https://kapgnbypoxkmzjwmwtzn.supabase.co/storage/v1/object/public/';
+  assertEquals(libraryObjectPath(base + 'DesignReferences/Art/original/ab12.jpg'), 'Art/original/ab12.jpg');
+  assertEquals(libraryObjectPath(base + 'DesignReferences/Posters/thumbnails/My%20Poster.jpg'), 'Posters/thumbnails/My Poster.jpg');
+  assertEquals(libraryObjectPath(base + 'catches/library/2026/12/ab.jpg'), null);
+  assertEquals(libraryObjectPath(base + 'DesignReferences/Art/../x.jpg'), null);
+  assertEquals(libraryObjectPath('https://example.com/a.jpg'), null);
+  assertEquals(libraryObjectPath(null), null);
+});

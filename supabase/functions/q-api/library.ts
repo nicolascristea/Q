@@ -111,3 +111,13 @@ export function imageSize(b: Uint8Array): { width: number; height: number } | nu
   }
   return null;
 }
+
+// The path inside the DesignReferences bucket of a library image's public URL, or null when it lives anywhere else
+// (so deleting a piece never reaches into another bucket or site).
+export function libraryObjectPath(url: string | null | undefined): string | null {
+  const m = String(url ?? '').match(/\/storage\/v1\/object\/public\/DesignReferences\/([^?#]+)$/);
+  if (!m) return null;
+  let p: string;
+  try { p = decodeURIComponent(m[1]); } catch { return null; }
+  return p && !p.split('/').some((s) => s === '..' || s === '') ? p : null;
+}

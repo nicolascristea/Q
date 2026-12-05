@@ -112,7 +112,7 @@ function Activity({ onOpen, version }: { onOpen: (id: string) => void; version: 
                   {i.image_url ? <img src={i.image_url} alt="" className="h-11 w-11 object-cover" /> : <Pattern tab={i.tab} kind={i.kind} title={i.title} className="h-11 w-11 bg-[var(--ground)]" />}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col"><span className="truncate">{i.title}</span>
-                  <span className="truncate text-sm text-[var(--fg-2)]">{sentence(t?.one ?? 'thing')} · {i.status === 'done' ? 'Done' : i.status === 'library' ? (i.in_library ? 'In Design Library' : 'Going to Design Library') : 'Skipped'}</span></span>
+                  <span className="truncate text-sm text-[var(--fg-2)]">{sentence(t?.one ?? 'thing')} · {i.status === 'done' ? 'Done' : i.status === 'library' ? (i.in_library ? 'In Design Library' : i.library?.status === 'removed' ? 'Deleted from Design Library' : 'Going to Design Library') : 'Skipped'}</span></span>
                 </button>
                 {i.status === 'dismissed' ? <button onClick={() => api.setStatus(i.id, 'to_do').then(load)} className={rowAction}>Restore</button> : chevron}
               </li>
