@@ -481,6 +481,21 @@ async function deleteFromLibrary(ids: string[]) {
   return { deleted: rows.map((r) => r.id), images_removed: imagesRemoved };
 }
 
+async function recategorizeInLibrary(ids: string[], category: string) {
+  const rows = await sql.begin(async (tx) => {
+    const moved = await tx`update public.design_library set media_type = ${category}, updated_at = now()
+                           where id = any(${ids}::uuid[]) and media_type is distinct from ${category} returning id`;
+    // A piece moved here from Q remembers its category on the Q side too.
+    if (moved.length) {
+      await tx`update catch.entities set details = jsonb_set(details, '{library,category}', to_jsonb(${category}::text)), updated_at = now()
+               where design_library_id = any(${moved.map((r) => r.id)}::uuid[]) and details ? 'library'`;
+    }
+    return moved;
+  });
+  console.log(`library category: ${rows.length} of ${ids.length} pieces to ${category}`);
+  return { moved: rows.map((r) => r.id), category };
+}
+
 function json(req: Request, body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...cors(req) } });
 }
@@ -545,6 +560,16 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
       const ids = [...new Set(Array.isArray(body.ids) ? body.ids.map(String) : [])] as string[];
       if (ids.length === 0 || ids.length > 100 || !ids.every((id) => UUID.test(id))) throw new HttpError(400, 'send ids: 1 to 100 piece ids');
       return await deleteFromLibrary(ids);
+    }
+    // POST /library/category {ids: uuid[], category}  — the Design Library's Category picker (details, or many from Select).
+    // Changes design_library.media_type only; the images stay where they are.
+    if (req.method === 'POST' && path[1] === 'category' && !path[2]) {
+      write();
+      const body = await req.json().catch(() => ({}));
+      const ids = [...new Set(Array.isArray(body.ids) ? body.ids.map(String) : [])] as string[];
+      if (ids.length === 0 || ids.length > 100 || !ids.every((id) => UUID.test(id))) throw new HttpError(400, 'send ids: 1 to 100 piece ids');
+      if (!isCategory(body.category)) throw new HttpError(400, `category must be one of ${LIBRARY_CATEGORIES.join(', ')}`);
+      return await recategorizeInLibrary(ids, body.category);
     }
     // GET /library/waiting  — how many added pieces the library step hasn't filed yet.
     if (req.method === 'GET' && path[1] === 'waiting') {
