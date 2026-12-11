@@ -21,8 +21,9 @@ const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE
 });
 const OWNER_EMAIL = (Deno.env.get('Q_OWNER_EMAIL') ?? '').toLowerCase();
 const ORIGINS = [...(Deno.env.get('Q_ALLOWED_ORIGINS') ?? 'https://q.selflux.com,http://localhost:5173').split(',').map((s) => s.trim()),
-  // The Design Library (selflux.com/design-library) adds pieces through /library/add.
-  'https://selflux.com', 'https://www.selflux.com'];
+  // The Design Library (o.selflux.com; selflux.com/design-library and llllo.selflux.com redirect there) adds pieces
+  // through /library/add. The old origins stay until the redirects have been live a while.
+  'https://o.selflux.com', 'https://llllo.selflux.com', 'https://selflux.com', 'https://www.selflux.com'];
 // Vercel preview deployments. CORS is not the security boundary here (every call needs a bearer token).
 const PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.vercel\.app$/;
 // Invite keys work with any email (friends often sign in with another address). false: only the invited one.
