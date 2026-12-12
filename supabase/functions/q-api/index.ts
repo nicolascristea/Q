@@ -391,6 +391,10 @@ async function addToLibrary(userId: string, form: FormData) {
   const wanted = String(form.get('category') ?? 'auto');
   const category = wanted === 'auto' || isCategory(wanted) ? wanted : null;
   if (!category) throw new HttpError(400, `category must be auto or one of ${LIBRARY_CATEGORIES.join(', ')}`);
+  // Tags picked in the Add sheet. The library step still looks at every image and adds its own; these are kept as well.
+  let picked: unknown = [];
+  try { picked = JSON.parse(String(form.get('tags') ?? '[]')); } catch { throw new HttpError(400, 'tags must be a JSON array'); }
+  const tags = cleanTags(picked);
   const results: { name: string | null; status: 'queued' | 'already' | 'rejected'; error?: string }[] = [];
   const uploads: LibraryUpload[] = [];
   const files = form.getAll('file').filter((f): f is File => f instanceof File && f.size > 0);
@@ -426,7 +430,7 @@ async function addToLibrary(userId: string, form: FormData) {
     const up = await admin.storage.from('catches').upload(path, u.bytes, { contentType: u.type, upsert: true });
     if (up.error) { results.push({ name: u.name, status: 'rejected', error: 'could not save the image' }); continue; }
     const title = titleFromFile(u.name);
-    const entry = { status: 'queued', category, by: userId, at: now.toISOString(), via: 'add', tags: [] as string[],
+    const entry = { status: 'queued', category, by: userId, at: now.toISOString(), via: 'add', tags,
                     ...(u.source ? { source_url: u.source } : {}) };
     await sql.begin(async (tx) => {
       // status 'done': the catch run must not read it as a screenshot of things to do.
@@ -546,7 +550,8 @@ async function route(req: Request, caller: Caller, path: string[], url: URL): Pr
       write();
       return await fileInLibrary(path[1], await req.formData());
     }
-    // POST /library/add  multipart: file (up to 20 images), text (a link to an image or a page), category (or 'auto').
+    // POST /library/add  multipart: file (up to 20 images), text (a link to an image or a page), category (or 'auto'),
+    // tags (optional JSON array, kept alongside the tags the library step writes).
     // The Design Library's own Add sheet. Each piece waits in the same queue as a Move from Q, so the Mac mini's
     // library step describes, tags and files it; nothing here touches public.design_library.
     if (req.method === 'POST' && path[1] === 'add' && !path[2]) {
